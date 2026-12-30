@@ -1,19 +1,19 @@
 import { initializeApp } from 'firebase/app';
 import {
   browserLocalPersistence,
-  getAuth,
+  browserPopupRedirectResolver,
+  indexedDBLocalPersistence,
+  initializeAuth,
   GoogleAuthProvider,
-  setPersistence,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
-
-void setPersistence(auth, browserLocalPersistence).catch((err) => {
-  console.warn('Auth persistence setup warning:', err);
+export const auth = initializeAuth(app, {
+  persistence: [browserLocalPersistence, indexedDBLocalPersistence],
+  popupRedirectResolver: browserPopupRedirectResolver,
 });
 
 export const googleProvider = new GoogleAuthProvider();
