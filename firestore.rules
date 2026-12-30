@@ -86,7 +86,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid', 'nickname', 'tag', 'avatarUrl', 'points',
           'hardestTrick', 'hardestPoints', 'approvedCount',
-          'displayRole', 'rainbowUnlocked', 'rainbowKeyUsed',
+          'displayRole', 'rainbowUnlocked', 'rainbowKeyUsed', 'selectedTheme',
           'createdAt', 'updatedAt'
         ])
         && data.uid == uid
@@ -101,6 +101,7 @@ service cloud.firestore {
         && (!('displayRole' in data) || data.displayRole in ['player', 'junior', 'admin', 'owner'])
         && (!('rainbowUnlocked' in data) || data.rainbowUnlocked is bool)
         && (!('rainbowKeyUsed' in data) || (data.rainbowKeyUsed is string && data.rainbowKeyUsed.size() <= 32))
+        && (!('selectedTheme' in data) || data.selectedTheme in ['crimson', 'emerald', 'violet', 'amber', 'ocean', 'rainbow', 'noomifroz'])
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -247,6 +248,7 @@ service cloud.firestore {
         && incoming().approvedCount == 0
         && (!('displayRole' in incoming()) || incoming().displayRole == 'player' || (isOwnerAdmin() && incoming().displayRole == 'owner'))
         && (!('rainbowUnlocked' in incoming()) || incoming().rainbowUnlocked == false || isOwnerAdmin())
+        && (!('selectedTheme' in incoming()) || incoming().selectedTheme != 'rainbow' || isOwnerAdmin())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -257,10 +259,10 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Owner can edit any player field including displayRole and rainbowUnlocked
+          // Owner can edit any player field including displayRole, rainbowUnlocked and selectedTheme
           (isOwnerAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'nickname', 'tag', 'avatarUrl', 'points', 'hardestTrick', 'hardestPoints',
-            'approvedCount', 'displayRole', 'rainbowUnlocked', 'rainbowKeyUsed', 'updatedAt'
+            'approvedCount', 'displayRole', 'rainbowUnlocked', 'rainbowKeyUsed', 'selectedTheme', 'updatedAt'
           ]))
           // Full admin can edit scoring & assign/remove junior displayRole (cannot touch owner/admin roles)
           || (isFullAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -277,13 +279,19 @@ service cloud.firestore {
           || (isJuniorAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'points', 'hardestTrick', 'hardestPoints', 'approvedCount', 'updatedAt'
           ]))
-          // Regular player editing own profile
+          // Regular player editing own profile or theme (rainbow requires unlock or owner)
           || (
             playerId == request.auth.uid
             && !isBanned(request.auth.uid)
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'nickname', 'tag', 'avatarUrl', 'updatedAt'
+              'nickname', 'tag', 'avatarUrl', 'selectedTheme', 'updatedAt'
             ])
+            && (
+              !('selectedTheme' in incoming())
+              || incoming().selectedTheme != 'rainbow'
+              || isOwnerAdmin()
+              || ('rainbowUnlocked' in existing() && existing().rainbowUnlocked == true)
+            )
           )
           // Regular player redeeming a genuine single-use Rainbow key atomically
           || (

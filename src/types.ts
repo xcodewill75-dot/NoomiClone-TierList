@@ -57,6 +57,7 @@ export interface Player {
   displayRole?: DisplayRole;
   rainbowUnlocked?: boolean;
   rainbowKeyUsed?: string;
+  selectedTheme?: ThemeId;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }

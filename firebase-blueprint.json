@@ -16,6 +16,7 @@
         "displayRole": { "type": "string", "enum": ["player", "junior", "admin", "owner"] },
         "rainbowUnlocked": { "type": "boolean" },
         "rainbowKeyUsed": { "type": "string", "maxLength": 32 },
+        "selectedTheme": { "type": "string", "enum": ["crimson", "emerald", "violet", "amber", "ocean", "rainbow", "noomifroz"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

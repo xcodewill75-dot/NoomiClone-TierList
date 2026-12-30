@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { collection, getCountFromServer, query, where } from 'firebase/firestore';
 import { AlertCircle, X } from 'lucide-react';
@@ -15,10 +15,24 @@ import { SettingsView } from './components/SettingsView';
 import { SnowfallOverlay } from './components/SnowfallOverlay';
 import { SubmitTrickView } from './components/SubmitTrickView';
 import { auth, db, googleProvider } from './firebase';
-import { checkIsAdmin, checkIsBanned, ensurePlayerProfile, subscribePlayers } from './lib/db';
-import { ActiveTab, AuthState, GuestSession, Player, ThemeId } from './types';
+import {
+  checkIsAdmin,
+  checkIsBanned,
+  ensurePlayerProfile,
+  subscribePlayers,
+  updateMyTheme,
+} from './lib/db';
+import {
+  ActiveTab,
+  AuthState,
+  GuestSession,
+  OWNER_ADMIN_EMAIL,
+  Player,
+  ThemeId,
+} from './types';
 
 const THEME_STORAGE_KEY = 'noomiclone_theme_v1';
+const TAB_STORAGE_KEY = 'noomiclone_tab_v1';
 const VALID_THEMES: ThemeId[] = [
   'crimson',
   'emerald',
@@ -27,6 +41,14 @@ const VALID_THEMES: ThemeId[] = [
   'ocean',
   'rainbow',
   'noomifroz',
+];
+const VALID_TABS: ActiveTab[] = [
+  'tierlist',
+  'battles',
+  'submit',
+  'profile',
+  'settings',
+  'admin',
 ];
 
 function readInitialTheme(): ThemeId {
@@ -39,8 +61,18 @@ function readInitialTheme(): ThemeId {
   return 'crimson';
 }
 
+function readInitialTab(): ActiveTab {
+  try {
+    const saved = sessionStorage.getItem(TAB_STORAGE_KEY) as ActiveTab | null;
+    if (saved && VALID_TABS.includes(saved)) return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'tierlist';
+}
+
 function AppShell() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('tierlist');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(readInitialTab);
   const [theme, setTheme] = useState<ThemeId>(readInitialTheme);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
@@ -72,6 +104,7 @@ function AppShell() {
     rank: number;
   } | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
+  const hydratedThemeUidRef = useRef<string | null>(null);
 
   // Sync theme attribute to <html> and localStorage
   useEffect(() => {
@@ -82,6 +115,15 @@ function AppShell() {
       // ignore storage errors
     }
   }, [theme]);
+
+  // Persist active tab across reloads within the same tab session
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(TAB_STORAGE_KEY, activeTab);
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeTab]);
 
   // Live public leaderboard subscription
   useEffect(() => {
@@ -160,17 +202,22 @@ function AppShell() {
           });
         } catch (err) {
           console.error('Auth initialization error:', err);
-          setBannerError('Не удалось завершить вход через Google. Попробуйте ещё раз.');
+          const isOwnerFallback = Boolean(
+            user.emailVerified && user.email === OWNER_ADMIN_EMAIL,
+          );
+          setBannerError(
+            'Не удалось синхронизировать часть данных профиля. Вы остались в аккаунте — попробуйте обновить страницу.',
+          );
           setAuthState({
             ready: true,
-            mode: 'none',
-            uid: null,
-            email: null,
-            emailVerified: false,
-            adminTier: 'none',
-            isAdmin: false,
-            isFullAdmin: false,
-            isOwner: false,
+            mode: 'google',
+            uid: user.uid,
+            email: user.email,
+            emailVerified: user.emailVerified,
+            adminTier: isOwnerFallback ? 'owner' : 'none',
+            isAdmin: isOwnerFallback,
+            isFullAdmin: isOwnerFallback,
+            isOwner: isOwnerFallback,
             isBanned: false,
             banReason: '',
           });
@@ -199,16 +246,64 @@ function AppShell() {
     return players.find((p) => p.uid === authState.uid) ?? null;
   }, [authState.mode, authState.uid, players]);
 
-  // If saved theme is rainbow but current user doesn't have it unlocked, fall back to crimson
+  // Hydrate saved theme from Firestore once per signed-in user session
   useEffect(() => {
     if (!authState.ready) return;
+    if (authState.mode !== 'google' || !authState.uid) {
+      hydratedThemeUidRef.current = null;
+      return;
+    }
+    if (!currentPlayer) return;
+    if (hydratedThemeUidRef.current === currentPlayer.uid) return;
+    hydratedThemeUidRef.current = currentPlayer.uid;
+
+    const remoteTheme = currentPlayer.selectedTheme;
+    if (remoteTheme && VALID_THEMES.includes(remoteTheme)) {
+      if (remoteTheme === 'rainbow' && !authState.isOwner && !currentPlayer.rainbowUnlocked) {
+        return;
+      }
+      setTheme(remoteTheme);
+    }
+  }, [authState.ready, authState.mode, authState.uid, authState.isOwner, currentPlayer]);
+
+  // If saved theme is rainbow but current user doesn't have it unlocked, fall back to crimson
+  // Wait until auth AND players have loaded so reload never wipes an unlocked rainbow theme
+  useEffect(() => {
+    if (!authState.ready || playersLoading) return;
+    if (authState.mode === 'google' && !currentPlayer) return;
     if (theme === 'rainbow') {
       const allowed = Boolean(authState.isOwner || currentPlayer?.rainbowUnlocked);
       if (!allowed) {
         setTheme('crimson');
       }
     }
-  }, [authState.ready, authState.isOwner, currentPlayer?.rainbowUnlocked, theme]);
+  }, [
+    authState.ready,
+    authState.mode,
+    authState.isOwner,
+    playersLoading,
+    currentPlayer,
+    theme,
+  ]);
+
+  // Leave admin tab only after auth finishes if the user is not an admin
+  useEffect(() => {
+    if (authState.ready && activeTab === 'admin' && !authState.isAdmin) {
+      setActiveTab('tierlist');
+    }
+  }, [authState.ready, authState.isAdmin, activeTab]);
+
+  const handleSelectTheme = useCallback(
+    (nextTheme: ThemeId) => {
+      setTheme(nextTheme);
+      if (authState.mode === 'google' && authState.uid && !authState.isBanned) {
+        void updateMyTheme(authState.uid, nextTheme).catch((err) => {
+          console.warn('Could not save theme to cloud:', err);
+        });
+      }
+    },
+    [authState.mode, authState.uid, authState.isBanned],
+  );
 
   const refreshPendingCount = async () => {
     if (!authState.isAdmin) {
@@ -325,71 +420,84 @@ function AppShell() {
       )}
 
       <main className="flex-1">
-        {activeTab === 'tierlist' && (
+        {authState.mode === 'loading' &&
+        (activeTab === 'profile' ||
+          activeTab === 'submit' ||
+          activeTab === 'admin' ||
+          activeTab === 'settings') ? (
+          <div className="mx-auto max-w-4xl px-4 sm:px-6 py-20 text-center">
+            <div className="mx-auto h-8 w-8 rounded-full border-2 border-zinc-700 border-t-red-500 animate-spin" />
+            <p className="mt-4 text-sm text-zinc-400">Восстанавливаем ваш профиль...</p>
+          </div>
+        ) : (
           <>
-            <PodiumShowcase
-              topThree={players.slice(0, 3)}
-              totalPlayers={players.length}
-              totalPointsPool={totalPointsPool}
-              theme={theme}
-              onSelectPlayer={(player, rank) => setSelectedPlayer({ player, rank })}
-              onGoSubmit={() => setActiveTab('submit')}
-            />
-            <LeaderboardTable
-              players={players}
-              loading={playersLoading}
-              onSelectPlayer={(player, rank) => setSelectedPlayer({ player, rank })}
-            />
+            {activeTab === 'tierlist' && (
+              <>
+                <PodiumShowcase
+                  topThree={players.slice(0, 3)}
+                  totalPlayers={players.length}
+                  totalPointsPool={totalPointsPool}
+                  theme={theme}
+                  onSelectPlayer={(player, rank) => setSelectedPlayer({ player, rank })}
+                  onGoSubmit={() => setActiveTab('submit')}
+                />
+                <LeaderboardTable
+                  players={players}
+                  loading={playersLoading}
+                  onSelectPlayer={(player, rank) => setSelectedPlayer({ player, rank })}
+                />
+              </>
+            )}
+
+            {activeTab === 'battles' && (
+              <BattlesView
+                authState={authState}
+                currentPlayer={currentPlayer}
+                players={players}
+                onOpenAuth={() => setAuthModalOpen(true)}
+              />
+            )}
+
+            {activeTab === 'submit' && (
+              <SubmitTrickView
+                authState={authState}
+                currentPlayer={currentPlayer}
+                onOpenAuth={() => setAuthModalOpen(true)}
+                onSubmitted={() => {
+                  void refreshPendingCount();
+                }}
+              />
+            )}
+
+            {activeTab === 'profile' && (
+              <ProfileView
+                authState={authState}
+                currentPlayer={currentPlayer}
+                guestSession={guestSession}
+                onUpdateGuest={setGuestSession}
+                onOpenAuth={() => setAuthModalOpen(true)}
+                onProfileSaved={() => {}}
+              />
+            )}
+
+            {activeTab === 'settings' && (
+              <SettingsView
+                theme={theme}
+                onSelectTheme={handleSelectTheme}
+                authState={authState}
+                currentPlayer={currentPlayer}
+                onOpenAuth={() => setAuthModalOpen(true)}
+              />
+            )}
+
+            {activeTab === 'admin' && (
+              <AdminPanel
+                authState={authState}
+                players={players}
+                onRefreshBadge={refreshPendingCount}
+              />
+            )}
           </>
-        )}
-
-        {activeTab === 'battles' && (
-          <BattlesView
-            authState={authState}
-            currentPlayer={currentPlayer}
-            players={players}
-            onOpenAuth={() => setAuthModalOpen(true)}
-          />
-        )}
-
-        {activeTab === 'submit' && (
-          <SubmitTrickView
-            authState={authState}
-            currentPlayer={currentPlayer}
-            onOpenAuth={() => setAuthModalOpen(true)}
-            onSubmitted={() => {
-              void refreshPendingCount();
-            }}
-          />
-        )}
-
-        {activeTab === 'profile' && (
-          <ProfileView
-            authState={authState}
-            currentPlayer={currentPlayer}
-            guestSession={guestSession}
-            onUpdateGuest={setGuestSession}
-            onOpenAuth={() => setAuthModalOpen(true)}
-            onProfileSaved={() => {}}
-          />
-        )}
-
-        {activeTab === 'settings' && (
-          <SettingsView
-            theme={theme}
-            onSelectTheme={setTheme}
-            authState={authState}
-            currentPlayer={currentPlayer}
-            onOpenAuth={() => setAuthModalOpen(true)}
-          />
-        )}
-
-        {activeTab === 'admin' && (
-          <AdminPanel
-            authState={authState}
-            players={players}
-            onRefreshBadge={refreshPendingCount}
-          />
         )}
       </main>
 

@@ -29,6 +29,7 @@ import {
   Player,
   RAINBOW_KEY_REGEX,
   RainbowKey,
+  ThemeId,
   Trick,
 } from '../types';
 import { normalizeHttpUrl } from './avatar';
@@ -122,37 +123,47 @@ export async function ensurePlayerProfile(user: User): Promise<Player> {
       player = snap.data() as Player;
       // Ensure owner profile always carries owner displayRole & unlocked rainbow theme
       if (isOwner && (player.displayRole !== 'owner' || !player.rainbowUnlocked)) {
-        await updateDoc(playerRef, {
-          displayRole: 'owner',
-          rainbowUnlocked: true,
-          updatedAt: serverTimestamp(),
-        });
-        const freshSnap = await getDoc(playerRef);
-        player = freshSnap.data() as Player;
+        try {
+          await updateDoc(playerRef, {
+            displayRole: 'owner',
+            rainbowUnlocked: true,
+            updatedAt: serverTimestamp(),
+          });
+          const freshSnap = await getDoc(playerRef);
+          if (freshSnap.exists()) {
+            player = freshSnap.data() as Player;
+          }
+        } catch (ownerSyncErr) {
+          console.warn('Owner role backfill skipped:', ownerSyncErr);
+        }
       }
     }
 
     if (user.email) {
-      const privRef = doc(db, 'userPrivate', uid);
-      const privSnap = await getDoc(privRef);
-      if (!privSnap.exists()) {
-        await setDoc(privRef, {
-          uid,
-          email: clampString(user.email, 200),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } else if (privSnap.data().email !== user.email) {
-        await updateDoc(privRef, {
-          email: clampString(user.email, 200),
-          updatedAt: serverTimestamp(),
-        });
+      try {
+        const privRef = doc(db, 'userPrivate', uid);
+        const privSnap = await getDoc(privRef);
+        if (!privSnap.exists()) {
+          await setDoc(privRef, {
+            uid,
+            email: clampString(user.email, 200),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else if (privSnap.data().email !== user.email) {
+          await updateDoc(privRef, {
+            email: clampString(user.email, 200),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch (privErr) {
+        console.warn(`Secondary ${privatePath} sync failed:`, privErr);
       }
     }
 
     return player;
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `${playerPath} / ${privatePath}`);
+    handleFirestoreError(error, OperationType.WRITE, playerPath);
   }
 }
 
@@ -228,6 +239,18 @@ export async function updateMyPlayerProfile(
       nickname: clampString(payload.nickname, LIMITS.NICKNAME_MAX) || 'Игрок',
       tag: clampString(payload.tag, LIMITS.TAG_MAX),
       avatarUrl: safeAvatar,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateMyTheme(uid: string, theme: ThemeId): Promise<void> {
+  const path = `players/${uid}`;
+  try {
+    await updateDoc(doc(db, 'players', uid), {
+      selectedTheme: theme,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

@@ -61,8 +61,14 @@ export function ProfileView({
   const [myTricks, setMyTricks] = useState<Trick[]>([]);
   const [tricksLoading, setTricksLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const lastSyncedIdentityRef = useRef<string>('');
 
   useEffect(() => {
+    const identityKey = isGoogle && currentPlayer ? `google:${currentPlayer.uid}` : 'guest';
+    if (lastSyncedIdentityRef.current === identityKey) {
+      return;
+    }
+    lastSyncedIdentityRef.current = identityKey;
     setError(null);
     setMessage(null);
     if (isGoogle && currentPlayer) {
@@ -80,16 +86,7 @@ export function ProfileView({
         guestSession.avatarUrl.startsWith('http') ? guestSession.avatarUrl : '',
       );
     }
-  }, [
-    isGoogle,
-    currentPlayer?.uid,
-    currentPlayer?.nickname,
-    currentPlayer?.tag,
-    currentPlayer?.avatarUrl,
-    guestSession.nickname,
-    guestSession.tag,
-    guestSession.avatarUrl,
-  ]);
+  }, [isGoogle, currentPlayer, guestSession]);
 
   const loadMyTricks = async () => {
     if (!isGoogle || !currentPlayer) {
