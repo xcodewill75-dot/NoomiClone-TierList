@@ -1,0 +1,352 @@
+import { useEffect, useMemo, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import { collection, getCountFromServer, query, where } from 'firebase/firestore';
+import { AlertCircle, X } from 'lucide-react';
+import { AdminPanel } from './components/AdminPanel';
+import { AuthModal } from './components/AuthModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { Header } from './components/Header';
+import { LeaderboardTable } from './components/LeaderboardTable';
+import { PlayerDetailModal } from './components/PlayerDetailModal';
+import { PodiumShowcase } from './components/PodiumShowcase';
+import { ProfileView } from './components/ProfileView';
+import { SubmitTrickView } from './components/SubmitTrickView';
+import { auth, db, googleProvider } from './firebase';
+import { checkIsAdmin, checkIsBanned, ensurePlayerProfile, subscribePlayers } from './lib/db';
+import { ActiveTab, AuthState, GuestSession, Player } from './types';
+
+function AppShell() {
+  const [activeTab, setActiveTab] = useState<ActiveTab>('tierlist');
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [bannerError, setBannerError] = useState<string | null>(null);
+
+  const [authState, setAuthState] = useState<AuthState>({
+    ready: false,
+    mode: 'loading',
+    uid: null,
+    email: null,
+    emailVerified: false,
+    isAdmin: false,
+    isOwner: false,
+    isBanned: false,
+    banReason: '',
+  });
+
+  const [guestSession, setGuestSession] = useState<GuestSession>({
+    nickname: 'Гость',
+    tag: '',
+    avatarUrl: '',
+  });
+
+  const [players, setPlayers] = useState<Player[]>([]);
+  const [playersLoading, setPlayersLoading] = useState(true);
+  const [selectedPlayer, setSelectedPlayer] = useState<{
+    player: Player;
+    rank: number;
+  } | null>(null);
+  const [pendingCount, setPendingCount] = useState(0);
+
+  // Live public leaderboard subscription
+  useEffect(() => {
+    const unsubscribe = subscribePlayers(
+      (list) => {
+        setPlayers(list);
+        setPlayersLoading(false);
+      },
+      () => {
+        setPlayersLoading(false);
+        setBannerError('Не удалось загрузить рейтинг. Обновите страницу.');
+      },
+    );
+    return unsubscribe;
+  }, []);
+
+  // Close player modal if the selected player was kicked/removed live
+  useEffect(() => {
+    if (!selectedPlayer) return;
+    const updatedIndex = players.findIndex((p) => p.uid === selectedPlayer.player.uid);
+    if (updatedIndex === -1) {
+      setSelectedPlayer(null);
+    } else if (
+      players[updatedIndex].updatedAt?.toMillis() !==
+        selectedPlayer.player.updatedAt?.toMillis() ||
+      updatedIndex + 1 !== selectedPlayer.rank
+    ) {
+      setSelectedPlayer({ player: players[updatedIndex], rank: updatedIndex + 1 });
+    }
+  }, [players, selectedPlayer?.player.uid]);
+
+  // Auth listener
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setBannerError(null);
+      if (user) {
+        try {
+          const ban = await checkIsBanned(user);
+          if (ban.isBanned) {
+            setAuthState({
+              ready: true,
+              mode: 'guest',
+              uid: null,
+              email: user.email,
+              emailVerified: user.emailVerified,
+              isAdmin: false,
+              isOwner: false,
+              isBanned: true,
+              banReason: ban.reason,
+            });
+            setBannerError(
+              ban.reason
+                ? `Ваш аккаунт заблокирован администратором. Причина: ${ban.reason}`
+                : 'Ваш аккаунт заблокирован администратором и удалён из тирлиста.',
+            );
+            setActiveTab('tierlist');
+            return;
+          }
+
+          await ensurePlayerProfile(user);
+          const role = await checkIsAdmin(user);
+          setAuthState({
+            ready: true,
+            mode: 'google',
+            uid: user.uid,
+            email: user.email,
+            emailVerified: user.emailVerified,
+            isAdmin: role.isAdmin,
+            isOwner: role.isOwner,
+            isBanned: false,
+            banReason: '',
+          });
+        } catch (err) {
+          console.error('Auth initialization error:', err);
+          setBannerError('Не удалось завершить вход через Google. Попробуйте ещё раз.');
+          setAuthState({
+            ready: true,
+            mode: 'none',
+            uid: null,
+            email: null,
+            emailVerified: false,
+            isAdmin: false,
+            isOwner: false,
+            isBanned: false,
+            banReason: '',
+          });
+        }
+      } else {
+        setAuthState((prev) => ({
+          ready: true,
+          mode: prev.mode === 'guest' ? 'guest' : 'none',
+          uid: null,
+          email: null,
+          emailVerified: false,
+          isAdmin: false,
+          isOwner: false,
+          isBanned: false,
+          banReason: '',
+        }));
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  const refreshPendingCount = async () => {
+    if (!authState.isAdmin) {
+      setPendingCount(0);
+      return;
+    }
+    try {
+      const q = query(collection(db, 'tricks'), where('status', '==', 'pending'));
+      const snap = await getCountFromServer(q);
+      setPendingCount(snap.data().count);
+    } catch {
+      setPendingCount(0);
+    }
+  };
+
+  useEffect(() => {
+    void refreshPendingCount();
+  }, [authState.isAdmin, players.length]);
+
+  const currentPlayer = useMemo(() => {
+    if (authState.mode !== 'google' || !authState.uid) return null;
+    return players.find((p) => p.uid === authState.uid) ?? null;
+  }, [authState.mode, authState.uid, players]);
+
+  const totalPointsPool = useMemo(
+    () => players.reduce((sum, p) => sum + (p.points || 0), 0),
+    [players],
+  );
+
+  const handleGoogleLogin = async () => {
+    await signInWithPopup(auth, googleProvider);
+  };
+
+  const handleContinueGuest = () => {
+    setAuthState({
+      ready: true,
+      mode: 'guest',
+      uid: null,
+      email: null,
+      emailVerified: false,
+      isAdmin: false,
+      isOwner: false,
+      isBanned: false,
+      banReason: '',
+    });
+  };
+
+  const handleSignOut = async () => {
+    setBannerError(null);
+    if (authState.mode === 'guest' && !auth.currentUser) {
+      setGuestSession({ nickname: 'Гость', tag: '', avatarUrl: '' });
+      setAuthState({
+        ready: true,
+        mode: 'none',
+        uid: null,
+        email: null,
+        emailVerified: false,
+        isAdmin: false,
+        isOwner: false,
+        isBanned: false,
+        banReason: '',
+      });
+      if (activeTab === 'admin') setActiveTab('tierlist');
+      return;
+    }
+    await signOut(auth);
+    setGuestSession({ nickname: 'Гость', tag: '', avatarUrl: '' });
+    setAuthState({
+      ready: true,
+      mode: 'none',
+      uid: null,
+      email: null,
+      emailVerified: false,
+      isAdmin: false,
+      isOwner: false,
+      isBanned: false,
+      banReason: '',
+    });
+    setActiveTab('tierlist');
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      <Header
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        authState={authState}
+        pendingCount={pendingCount}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onSignOut={handleSignOut}
+      />
+
+      {bannerError && (
+        <div className="border-b border-red-900/70 bg-red-950/60">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 py-2.5 text-xs sm:text-sm text-red-200">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertCircle className="h-4 w-4 text-red-400 shrink-0" />
+              <span className="truncate sm:whitespace-normal">{bannerError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBannerError(null)}
+              aria-label="Скрыть"
+              className="rounded p-1 text-red-300 hover:bg-red-900/50 hover:text-white cursor-pointer shrink-0"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <main className="flex-1">
+        {activeTab === 'tierlist' && (
+          <>
+            <PodiumShowcase
+              topThree={players.slice(0, 3)}
+              totalPlayers={players.length}
+              totalPointsPool={totalPointsPool}
+              onSelectPlayer={(player, rank) => setSelectedPlayer({ player, rank })}
+              onGoSubmit={() => setActiveTab('submit')}
+            />
+            <LeaderboardTable
+              players={players}
+              loading={playersLoading}
+              onSelectPlayer={(player, rank) => setSelectedPlayer({ player, rank })}
+            />
+          </>
+        )}
+
+        {activeTab === 'submit' && (
+          <SubmitTrickView
+            authState={authState}
+            currentPlayer={currentPlayer}
+            onOpenAuth={() => setAuthModalOpen(true)}
+            onSubmitted={() => {
+              void refreshPendingCount();
+            }}
+          />
+        )}
+
+        {activeTab === 'profile' && (
+          <ProfileView
+            authState={authState}
+            currentPlayer={currentPlayer}
+            guestSession={guestSession}
+            onUpdateGuest={setGuestSession}
+            onOpenAuth={() => setAuthModalOpen(true)}
+            onProfileSaved={() => {
+              // Live subscription refreshes players automatically
+            }}
+          />
+        )}
+
+        {activeTab === 'admin' && (
+          <AdminPanel
+            authState={authState}
+            players={players}
+            onRefreshBadge={refreshPendingCount}
+          />
+        )}
+      </main>
+
+      <footer className="border-t border-red-950/50 bg-[#060608] py-6">
+        <div className="mx-auto flex max-w-6xl flex-col sm:flex-row items-center justify-between gap-3 px-4 sm:px-6 text-xs text-zinc-500">
+          <span className="font-display font-semibold text-zinc-300">
+            Noomi<span className="text-red-500">Clone</span> Tierlist
+          </span>
+          <span>
+            {authState.mode === 'google'
+              ? `Вход выполнен: ${authState.email ?? 'Google'}`
+              : authState.isBanned
+              ? 'Аккаунт заблокирован'
+              : authState.mode === 'guest'
+              ? 'Гостевой режим · изменения не сохраняются'
+              : 'Войдите через Google, чтобы участвовать в рейтинге'}
+          </span>
+        </div>
+      </footer>
+
+      <AuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onGoogleLogin={handleGoogleLogin}
+        onContinueGuest={handleContinueGuest}
+      />
+
+      <PlayerDetailModal
+        player={selectedPlayer?.player ?? null}
+        rank={selectedPlayer?.rank ?? null}
+        onClose={() => setSelectedPlayer(null)}
+      />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AppShell />
+    </ErrorBoundary>
+  );
+}
