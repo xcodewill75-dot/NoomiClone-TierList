@@ -4,19 +4,44 @@ import { collection, getCountFromServer, query, where } from 'firebase/firestore
 import { AlertCircle, X } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthModal } from './components/AuthModal';
+import { BattlesView } from './components/BattlesView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
 import { LeaderboardTable } from './components/LeaderboardTable';
 import { PlayerDetailModal } from './components/PlayerDetailModal';
 import { PodiumShowcase } from './components/PodiumShowcase';
 import { ProfileView } from './components/ProfileView';
+import { SettingsView } from './components/SettingsView';
+import { SnowfallOverlay } from './components/SnowfallOverlay';
 import { SubmitTrickView } from './components/SubmitTrickView';
 import { auth, db, googleProvider } from './firebase';
 import { checkIsAdmin, checkIsBanned, ensurePlayerProfile, subscribePlayers } from './lib/db';
-import { ActiveTab, AuthState, GuestSession, Player } from './types';
+import { ActiveTab, AuthState, GuestSession, Player, ThemeId } from './types';
+
+const THEME_STORAGE_KEY = 'noomiclone_theme_v1';
+const VALID_THEMES: ThemeId[] = [
+  'crimson',
+  'emerald',
+  'violet',
+  'amber',
+  'ocean',
+  'rainbow',
+  'noomifroz',
+];
+
+function readInitialTheme(): ThemeId {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY) as ThemeId | null;
+    if (saved && VALID_THEMES.includes(saved)) return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'crimson';
+}
 
 function AppShell() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('tierlist');
+  const [theme, setTheme] = useState<ThemeId>(readInitialTheme);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
 
@@ -26,7 +51,9 @@ function AppShell() {
     uid: null,
     email: null,
     emailVerified: false,
+    adminTier: 'none',
     isAdmin: false,
+    isFullAdmin: false,
     isOwner: false,
     isBanned: false,
     banReason: '',
@@ -46,6 +73,16 @@ function AppShell() {
   } | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
 
+  // Sync theme attribute to <html> and localStorage
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
+
   // Live public leaderboard subscription
   useEffect(() => {
     const unsubscribe = subscribePlayers(
@@ -61,7 +98,7 @@ function AppShell() {
     return unsubscribe;
   }, []);
 
-  // Close player modal if the selected player was kicked/removed live
+  // Close player modal if kicked live; update rank/frame live
   useEffect(() => {
     if (!selectedPlayer) return;
     const updatedIndex = players.findIndex((p) => p.uid === selectedPlayer.player.uid);
@@ -90,7 +127,9 @@ function AppShell() {
               uid: null,
               email: user.email,
               emailVerified: user.emailVerified,
+              adminTier: 'none',
               isAdmin: false,
+              isFullAdmin: false,
               isOwner: false,
               isBanned: true,
               banReason: ban.reason,
@@ -112,7 +151,9 @@ function AppShell() {
             uid: user.uid,
             email: user.email,
             emailVerified: user.emailVerified,
+            adminTier: role.adminTier,
             isAdmin: role.isAdmin,
+            isFullAdmin: role.isFullAdmin,
             isOwner: role.isOwner,
             isBanned: false,
             banReason: '',
@@ -126,7 +167,9 @@ function AppShell() {
             uid: null,
             email: null,
             emailVerified: false,
+            adminTier: 'none',
             isAdmin: false,
+            isFullAdmin: false,
             isOwner: false,
             isBanned: false,
             banReason: '',
@@ -139,7 +182,9 @@ function AppShell() {
           uid: null,
           email: null,
           emailVerified: false,
+          adminTier: 'none',
           isAdmin: false,
+          isFullAdmin: false,
           isOwner: false,
           isBanned: false,
           banReason: '',
@@ -148,6 +193,22 @@ function AppShell() {
     });
     return unsubscribe;
   }, []);
+
+  const currentPlayer = useMemo(() => {
+    if (authState.mode !== 'google' || !authState.uid) return null;
+    return players.find((p) => p.uid === authState.uid) ?? null;
+  }, [authState.mode, authState.uid, players]);
+
+  // If saved theme is rainbow but current user doesn't have it unlocked, fall back to crimson
+  useEffect(() => {
+    if (!authState.ready) return;
+    if (theme === 'rainbow') {
+      const allowed = Boolean(authState.isOwner || currentPlayer?.rainbowUnlocked);
+      if (!allowed) {
+        setTheme('crimson');
+      }
+    }
+  }, [authState.ready, authState.isOwner, currentPlayer?.rainbowUnlocked, theme]);
 
   const refreshPendingCount = async () => {
     if (!authState.isAdmin) {
@@ -167,11 +228,6 @@ function AppShell() {
     void refreshPendingCount();
   }, [authState.isAdmin, players.length]);
 
-  const currentPlayer = useMemo(() => {
-    if (authState.mode !== 'google' || !authState.uid) return null;
-    return players.find((p) => p.uid === authState.uid) ?? null;
-  }, [authState.mode, authState.uid, players]);
-
   const totalPointsPool = useMemo(
     () => players.reduce((sum, p) => sum + (p.points || 0), 0),
     [players],
@@ -188,7 +244,9 @@ function AppShell() {
       uid: null,
       email: null,
       emailVerified: false,
+      adminTier: 'none',
       isAdmin: false,
+      isFullAdmin: false,
       isOwner: false,
       isBanned: false,
       banReason: '',
@@ -205,7 +263,9 @@ function AppShell() {
         uid: null,
         email: null,
         emailVerified: false,
+        adminTier: 'none',
         isAdmin: false,
+        isFullAdmin: false,
         isOwner: false,
         isBanned: false,
         banReason: '',
@@ -221,7 +281,9 @@ function AppShell() {
       uid: null,
       email: null,
       emailVerified: false,
+      adminTier: 'none',
       isAdmin: false,
+      isFullAdmin: false,
       isOwner: false,
       isBanned: false,
       banReason: '',
@@ -231,10 +293,13 @@ function AppShell() {
 
   return (
     <div className="min-h-screen flex flex-col">
+      <SnowfallOverlay active={theme === 'noomifroz'} />
+
       <Header
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         authState={authState}
+        theme={theme}
         pendingCount={pendingCount}
         onOpenAuth={() => setAuthModalOpen(true)}
         onSignOut={handleSignOut}
@@ -266,6 +331,7 @@ function AppShell() {
               topThree={players.slice(0, 3)}
               totalPlayers={players.length}
               totalPointsPool={totalPointsPool}
+              theme={theme}
               onSelectPlayer={(player, rank) => setSelectedPlayer({ player, rank })}
               onGoSubmit={() => setActiveTab('submit')}
             />
@@ -275,6 +341,15 @@ function AppShell() {
               onSelectPlayer={(player, rank) => setSelectedPlayer({ player, rank })}
             />
           </>
+        )}
+
+        {activeTab === 'battles' && (
+          <BattlesView
+            authState={authState}
+            currentPlayer={currentPlayer}
+            players={players}
+            onOpenAuth={() => setAuthModalOpen(true)}
+          />
         )}
 
         {activeTab === 'submit' && (
@@ -295,9 +370,17 @@ function AppShell() {
             guestSession={guestSession}
             onUpdateGuest={setGuestSession}
             onOpenAuth={() => setAuthModalOpen(true)}
-            onProfileSaved={() => {
-              // Live subscription refreshes players automatically
-            }}
+            onProfileSaved={() => {}}
+          />
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsView
+            theme={theme}
+            onSelectTheme={setTheme}
+            authState={authState}
+            currentPlayer={currentPlayer}
+            onOpenAuth={() => setAuthModalOpen(true)}
           />
         )}
 
@@ -310,10 +393,10 @@ function AppShell() {
         )}
       </main>
 
-      <footer className="border-t border-red-950/50 bg-[#060608] py-6">
+      <footer className="border-t nc-accent-border bg-[#060608]/85 py-6">
         <div className="mx-auto flex max-w-6xl flex-col sm:flex-row items-center justify-between gap-3 px-4 sm:px-6 text-xs text-zinc-500">
           <span className="font-display font-semibold text-zinc-300">
-            Noomi<span className="text-red-500">Clone</span> Tierlist
+            Noomi<span className="nc-accent-text">Clone</span> Tierlist
           </span>
           <span>
             {authState.mode === 'google'

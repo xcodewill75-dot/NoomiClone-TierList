@@ -5,57 +5,24 @@
       "description": "Public player profile displayed on the NoomiClone tierlist without PII.",
       "type": "object",
       "properties": {
-        "uid": {
-          "type": "string",
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "nickname": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 32
-        },
-        "tag": {
-          "type": "string",
-          "maxLength": 24
-        },
-        "avatarUrl": {
-          "type": "string",
-          "maxLength": 65000
-        },
-        "points": {
-          "type": "integer"
-        },
-        "hardestTrick": {
-          "type": "string",
-          "maxLength": 120
-        },
-        "hardestPoints": {
-          "type": "integer"
-        },
-        "approvedCount": {
-          "type": "integer"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nickname": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "tag": { "type": "string", "maxLength": 24 },
+        "avatarUrl": { "type": "string", "maxLength": 65000 },
+        "points": { "type": "integer" },
+        "hardestTrick": { "type": "string", "maxLength": 120 },
+        "hardestPoints": { "type": "integer" },
+        "approvedCount": { "type": "integer" },
+        "displayRole": { "type": "string", "enum": ["player", "junior", "admin", "owner"] },
+        "rainbowUnlocked": { "type": "boolean" },
+        "rainbowKeyUsed": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "uid",
-        "nickname",
-        "tag",
-        "avatarUrl",
-        "points",
-        "hardestTrick",
-        "hardestPoints",
-        "approvedCount",
-        "createdAt",
-        "updatedAt"
+        "uid", "nickname", "tag", "avatarUrl", "points",
+        "hardestTrick", "hardestPoints", "approvedCount",
+        "createdAt", "updatedAt"
       ]
     },
     "UserPrivate": {
@@ -63,46 +30,22 @@
       "description": "Private PII record isolated per user for admin visibility only.",
       "type": "object",
       "properties": {
-        "uid": {
-          "type": "string",
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "email": {
-          "type": "string",
-          "format": "email",
-          "maxLength": 200
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "createdAt", "updatedAt"]
     },
     "AdminRecord": {
       "title": "AdminRecord",
-      "description": "RBAC admin roster document granting moderation and role management permissions.",
+      "description": "RBAC admin roster document with tiered role ('admin' or 'junior').",
       "type": "object",
       "properties": {
-        "uid": {
-          "type": "string",
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "grantedBy": {
-          "type": "string",
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["admin", "junior"] },
+        "grantedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "grantedBy", "createdAt"]
     },
@@ -111,29 +54,11 @@
       "description": "Kicked/banned user record preventing automatic re-registration until unbanned by an admin.",
       "type": "object",
       "properties": {
-        "uid": {
-          "type": "string",
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "nickname": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 32
-        },
-        "reason": {
-          "type": "string",
-          "maxLength": 200
-        },
-        "bannedBy": {
-          "type": "string",
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nickname": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "reason": { "type": "string", "maxLength": 200 },
+        "bannedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "nickname", "reason", "bannedBy", "createdAt"]
     },
@@ -142,91 +67,117 @@
       "description": "Submitted or moderated NoomiClone trick entry with video proof link and awarded points.",
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string",
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "playerId": {
-          "type": "string",
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "playerName": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 32
-        },
-        "title": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 100
-        },
-        "videoUrl": {
-          "type": "string",
-          "minLength": 8,
-          "maxLength": 500,
-          "pattern": "^https?://.+"
-        },
-        "status": {
-          "type": "string",
-          "enum": ["pending", "approved", "rejected"]
-        },
-        "points": {
-          "type": "integer"
-        },
-        "adminNote": {
-          "type": "string",
-          "maxLength": 300
-        },
-        "reviewedBy": {
-          "type": "string",
-          "maxLength": 128
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "videoUrl": { "type": "string", "minLength": 8, "maxLength": 500, "pattern": "^https?://.+" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "points": { "type": "integer" },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "id",
-        "playerId",
-        "playerName",
-        "title",
-        "videoUrl",
-        "status",
-        "points",
-        "adminNote",
-        "reviewedBy",
-        "createdAt",
-        "updatedAt"
+        "id", "playerId", "playerName", "title", "videoUrl",
+        "status", "points", "adminNote", "reviewedBy", "createdAt", "updatedAt"
       ]
+    },
+    "Battle": {
+      "title": "Battle",
+      "description": "Player vs Player trick duel judged by an admin with custom awarded points.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "player1Id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "player1Name": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "player2Id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "player2Name": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "player1Trick": { "type": "string", "maxLength": 100 },
+        "player1VideoUrl": { "type": "string", "maxLength": 500 },
+        "player2Trick": { "type": "string", "maxLength": 100 },
+        "player2VideoUrl": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["invited", "accepted", "ready", "completed", "declined"] },
+        "winnerId": { "type": "string", "maxLength": 128 },
+        "awardedPoints": { "type": "integer" },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "judgedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "title", "player1Id", "player1Name", "player2Id", "player2Name",
+        "player1Trick", "player1VideoUrl", "player2Trick", "player2VideoUrl",
+        "status", "winnerId", "awardedPoints", "adminNote", "judgedBy",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "KeyRequest": {
+      "title": "KeyRequest",
+      "description": "Player request to the Owner Admin for a unique single-use Rainbow theme activation key.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "issuedKey": { "type": "string", "maxLength": 32 },
+        "adminNote": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "playerId", "playerName", "status", "issuedKey", "adminNote", "createdAt", "updatedAt"]
+    },
+    "RainbowKey": {
+      "title": "RainbowKey",
+      "description": "Unique single-use activation key for unlocking the animated Rainbow theme.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 32, "pattern": "^NC-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$" },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "used"] },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "usedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "usedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "targetUid", "status", "createdBy", "usedBy", "createdAt"]
     }
   },
   "firestore": {
     "/players/{playerId}": {
       "schema": { "$ref": "#/entities/Player" },
-      "description": "Public leaderboard player profiles (no emails or PII)."
+      "description": "Public leaderboard player profiles."
     },
     "/userPrivate/{uid}": {
       "schema": { "$ref": "#/entities/UserPrivate" },
-      "description": "Isolated PII (email) readable strictly by owner or admin."
+      "description": "Isolated PII (email)."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
-      "description": "Authorized admin UIDs managed by owner or existing admins."
+      "description": "Tiered admin roster ('admin' or 'junior')."
     },
     "/bans/{banUid}": {
       "schema": { "$ref": "#/entities/BanRecord" },
-      "description": "Banned/kicked user UIDs managed by admins."
+      "description": "Banned players."
     },
     "/tricks/{trickId}": {
       "schema": { "$ref": "#/entities/Trick" },
-      "description": "Player trick submissions and approved trick catalog."
+      "description": "Trick submissions and approved catalog."
+    },
+    "/battles/{battleId}": {
+      "schema": { "$ref": "#/entities/Battle" },
+      "description": "Player duels/battles judged by admins."
+    },
+    "/keyRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/KeyRequest" },
+      "description": "Requests for unique single-use Rainbow theme keys."
+    },
+    "/rainbowKeys/{keyCode}": {
+      "schema": { "$ref": "#/entities/RainbowKey" },
+      "description": "Single-use Rainbow theme activation keys issued by Owner."
     }
   }
 }

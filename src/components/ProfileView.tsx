@@ -15,6 +15,7 @@ import {
   validateAvatarInput,
 } from '../lib/avatar';
 import { deletePendingTrick, fetchMyTricks, updateMyPlayerProfile } from '../lib/db';
+import { getDisplayRoleLabel, getPlayerFrame } from '../lib/frames';
 import { AuthState, GuestSession, LIMITS, Player, Trick } from '../types';
 import { AvatarImg } from './AvatarImg';
 
@@ -237,8 +238,9 @@ export function ProfileView({
           <AvatarImg
             src={avatarUrl}
             alt={nickname || 'Аватар'}
-            className="w-28 h-28 ring-2 ring-red-600/50"
+            className="w-28 h-28"
             roundedClassName="rounded-xl"
+            frameClassName={getPlayerFrame(currentPlayer).className}
           />
 
           <div className="flex-1 text-center sm:text-left min-w-0">
@@ -250,13 +252,13 @@ export function ProfileView({
                 {nickname.trim() || 'Игрок'}
               </span>
               {tag.trim() && (
-                <span className="text-sm font-medium text-red-400 truncate max-w-[180px]">
+                <span className="text-sm font-medium nc-accent-text truncate max-w-[180px]">
                   {tag.trim()}
                 </span>
               )}
             </div>
             {isGoogle && currentPlayer && (
-              <div className="mt-2.5 flex items-center justify-center sm:justify-start gap-3 text-xs text-zinc-400">
+              <div className="mt-2.5 flex flex-wrap items-center justify-center sm:justify-start gap-3 text-xs text-zinc-400">
                 <span>
                   Баллы:{' '}
                   <strong className="font-mono text-white tabular-nums">
@@ -270,12 +272,16 @@ export function ProfileView({
                     {currentPlayer.approvedCount}
                   </strong>
                 </span>
-                {authState.isAdmin && (
+                {getDisplayRoleLabel(currentPlayer.displayRole) && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="text-red-400 font-semibold">Админ</span>
+                    <span className={`font-semibold ${getPlayerFrame(currentPlayer).textColor}`}>
+                      {getDisplayRoleLabel(currentPlayer.displayRole)}
+                    </span>
                   </>
                 )}
+                <span aria-hidden="true">·</span>
+                <span>{getPlayerFrame(currentPlayer).label}</span>
               </div>
             )}
           </div>

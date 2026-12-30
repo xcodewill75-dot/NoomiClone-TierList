@@ -68,7 +68,7 @@ export function SubmitTrickView({
   return (
     <section className="mx-auto max-w-2xl px-4 sm:px-6 py-12 sm:py-16">
       <div className="mb-8">
-        <p className="text-xs font-medium tracking-wider text-red-400 mb-2">
+        <p className="text-xs font-medium tracking-wider nc-accent-text mb-2">
           Заявка на проверку
         </p>
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-white glow-text-red">
@@ -80,7 +80,7 @@ export function SubmitTrickView({
       </div>
 
       {!isGoogle ? (
-        <div className="rounded-xl border border-red-900/60 bg-[#0e0e13] p-8 text-center glow-red-md">
+        <div className="rounded-xl border nc-accent-border nc-card p-8 text-center glow-red-md">
           <h2 className="font-display text-lg font-semibold text-white mb-2">
             Нужен вход через Google
           </h2>
@@ -92,7 +92,7 @@ export function SubmitTrickView({
           <button
             type="button"
             onClick={onOpenAuth}
-            className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-500 transition-colors glow-red-sm cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-lg nc-accent-bg px-5 py-2.5 text-sm font-semibold transition-colors glow-red-sm cursor-pointer"
           >
             <LogIn className="h-4 w-4" />
             Войти через Google
@@ -101,7 +101,7 @@ export function SubmitTrickView({
       ) : (
         <form
           onSubmit={handleSubmit}
-          className="rounded-xl border border-zinc-800/90 bg-[#0d0d12] p-6 sm:p-8 space-y-5 glow-red-sm"
+          className="rounded-xl border border-zinc-800/90 nc-card p-6 sm:p-8 space-y-5 glow-red-sm"
         >
           <div>
             <label
@@ -117,7 +117,7 @@ export function SubmitTrickView({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Например: Triple Cork 1440 Backflip"
-              className="w-full rounded-lg border border-zinc-800 bg-[#07070a] px-4 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-red-600 focus:outline-none transition-colors"
+              className="w-full rounded-lg border border-zinc-800 bg-[#07070a] px-4 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-white/50 focus:outline-none transition-colors"
             />
             <div className="mt-1.5 text-right font-mono text-[11px] text-zinc-500 tabular-nums">
               {title.length}/{LIMITS.TRICK_TITLE_MAX}
@@ -140,7 +140,7 @@ export function SubmitTrickView({
                 value={videoUrl}
                 onChange={(e) => setVideoUrl(e.target.value)}
                 placeholder="https://youtube.com/watch?v=..."
-                className="w-full rounded-lg border border-zinc-800 bg-[#07070a] py-2.5 pl-10 pr-4 text-sm text-white placeholder:text-zinc-500 focus:border-red-600 focus:outline-none transition-colors"
+                className="w-full rounded-lg border border-zinc-800 bg-[#07070a] py-2.5 pl-10 pr-4 text-sm text-white placeholder:text-zinc-500 focus:border-white/50 focus:outline-none transition-colors"
               />
             </div>
           </div>
@@ -169,7 +169,7 @@ export function SubmitTrickView({
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-60 transition-colors glow-red-sm cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 rounded-lg nc-accent-bg px-6 py-2.5 text-sm font-semibold disabled:opacity-60 transition-colors glow-red-sm cursor-pointer"
             >
               <Send className="h-4 w-4" />
               {submitting ? 'Отправка...' : 'Отправить на проверку'}

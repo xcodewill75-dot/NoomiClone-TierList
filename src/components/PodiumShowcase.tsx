@@ -1,11 +1,13 @@
-import { Award, Crown, Plus, Flame } from 'lucide-react';
-import { HERO_BG_URL, Player } from '../types';
+import { Award, Crown, Flame, Plus } from 'lucide-react';
+import { getDisplayRoleLabel, getPlayerFrame } from '../lib/frames';
+import { HERO_BG_URL, Player, ThemeId } from '../types';
 import { AvatarImg } from './AvatarImg';
 
 interface PodiumShowcaseProps {
   topThree: Player[];
   totalPlayers: number;
   totalPointsPool: number;
+  theme: ThemeId;
   onSelectPlayer: (player: Player, rank: number) => void;
   onGoSubmit: () => void;
 }
@@ -17,7 +19,6 @@ interface RankVisual {
   borderClass: string;
   bgTint: string;
   accentText: string;
-  avatarRing: string;
   iconColor: string;
   minHeight: string;
   avatarSize: string;
@@ -32,7 +33,6 @@ const RANK_VISUALS: Record<1 | 2 | 3, RankVisual> = {
     borderClass: 'border-amber-700/60 hover:border-amber-500/80',
     bgTint: 'from-amber-950/45 via-[#100e11] to-[#0b0b0f]',
     accentText: 'text-amber-400',
-    avatarRing: 'ring-2 ring-amber-600/60',
     iconColor: 'text-amber-500',
     minHeight: 'lg:min-h-[370px]',
     avatarSize: 'w-28 h-28 sm:w-32 sm:h-32',
@@ -45,7 +45,6 @@ const RANK_VISUALS: Record<1 | 2 | 3, RankVisual> = {
     borderClass: 'border-slate-300/45 hover:border-slate-200/75',
     bgTint: 'from-slate-800/40 via-[#101116] to-[#0b0b0f]',
     accentText: 'text-slate-200',
-    avatarRing: 'ring-2 ring-slate-300/60',
     iconColor: 'text-slate-300',
     minHeight: 'lg:min-h-[410px]',
     avatarSize: 'w-32 h-32 sm:w-36 sm:h-36',
@@ -58,7 +57,6 @@ const RANK_VISUALS: Record<1 | 2 | 3, RankVisual> = {
     borderClass: 'border-amber-300/65 hover:border-yellow-200/90',
     bgTint: 'from-amber-700/35 via-[#16100a] to-[#0b0b0f]',
     accentText: 'text-amber-300',
-    avatarRing: 'ring-2 ring-amber-300/80',
     iconColor: 'text-amber-300',
     minHeight: 'lg:min-h-[460px]',
     avatarSize: 'w-36 h-36 sm:w-40 sm:h-40',
@@ -70,6 +68,7 @@ export function PodiumShowcase({
   topThree,
   totalPlayers,
   totalPointsPool,
+  theme,
   onSelectPlayer,
   onGoSubmit,
 }: PodiumShowcaseProps) {
@@ -81,31 +80,46 @@ export function PodiumShowcase({
   ];
 
   return (
-    <section className="relative overflow-hidden border-b border-red-950/60">
-      {/* Arena crimson backdrop with measured scrim */}
+    <section className="relative overflow-hidden border-b nc-accent-border">
+      {/* Arena backdrop with measured scrim */}
       <div className="pointer-events-none absolute inset-0">
         <img
           src={HERO_BG_URL}
           alt=""
           referrerPolicy="no-referrer"
-          className="h-full w-full object-cover opacity-30"
+          className={`h-full w-full object-cover ${
+            theme === 'noomifroz' ? 'opacity-18 hue-rotate-180 saturate-150' : 'opacity-28'
+          }`}
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#070709]/85 via-[#070709]/70 to-[#070709]" />
-        <div className="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-red-950/35 to-transparent" />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              theme === 'noomifroz'
+                ? 'linear-gradient(180deg, rgba(8,26,44,0.8) 0%, rgba(6,18,30,0.68) 60%, var(--nc-bg) 100%)'
+                : 'linear-gradient(180deg, rgba(7,7,9,0.82) 0%, rgba(7,7,9,0.7) 60%, var(--nc-bg) 100%)',
+          }}
+        />
       </div>
 
       <div className="relative mx-auto max-w-6xl px-4 sm:px-6 pt-10 pb-14 sm:pt-12 sm:pb-16">
         {/* Hero title row */}
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between mb-10 sm:mb-12">
           <div className="max-w-2xl">
-            <p className="text-xs font-medium tracking-wider text-red-400 mb-3">
+            <p className="text-xs font-medium tracking-wider nc-accent-text mb-3">
               Рейтинг лучших игроков
             </p>
             <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-white glow-text-red text-balance">
-              Тирлист NoomiClone
+              {theme === 'rainbow' ? (
+                <span className="nc-rainbow-text">Тирлист NoomiClone</span>
+              ) : (
+                <>
+                  Тирлист NoomiClone{theme === 'noomifroz' ? ' 🧊' : ''}
+                </>
+              )}
             </h1>
-            <p className="mt-3 text-sm sm:text-base text-zinc-400 leading-relaxed max-w-xl">
-              Отправляйте ссылки на свои трюки, получайте баллы после проверки и поднимайтесь с бронзы к золоту.
+            <p className="mt-3 text-sm sm:text-base text-zinc-300/85 leading-relaxed max-w-xl">
+              Отправляйте ссылки на трюки, участвуйте в батлах и поднимайтесь с бронзы к золоту.
             </p>
           </div>
 
@@ -117,9 +131,9 @@ export function PodiumShowcase({
                 </div>
                 <div className="text-xs text-zinc-500">игроков</div>
               </div>
-              <span className="h-8 w-px bg-red-950/80" aria-hidden="true" />
+              <span className="h-8 w-px bg-white/15" aria-hidden="true" />
               <div>
-                <div className="font-mono text-xl font-semibold text-red-400 tabular-nums">
+                <div className="font-mono text-xl font-semibold nc-accent-text tabular-nums">
                   {totalPointsPool.toLocaleString('ru-RU')}
                 </div>
                 <div className="text-xs text-zinc-500">баллов всего</div>
@@ -129,7 +143,7 @@ export function PodiumShowcase({
             <button
               type="button"
               onClick={onGoSubmit}
-              className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-red-500 glow-red-sm whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg nc-accent-bg px-5 py-2.5 text-sm font-semibold transition-all glow-red-sm whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               Добавить трюк
@@ -162,6 +176,9 @@ export function PodiumShowcase({
               );
             }
 
+            const frame = getPlayerFrame(player);
+            const roleLabel = getDisplayRoleLabel(player.displayRole);
+
             return (
               <button
                 key={player.uid}
@@ -184,35 +201,41 @@ export function PodiumShowcase({
                   </span>
                 </div>
 
-                {/* Big 1:1 stretched Avatar */}
+                {/* Big 1:1 stretched Avatar with role/score frame */}
                 <div className="my-6 flex flex-col items-center text-center w-full">
-                  <div className={`rounded-xl p-1 ${visual.avatarRing} bg-black/50 mb-5`}>
+                  <div className="mb-5">
                     <AvatarImg
                       src={player.avatarUrl}
                       alt={player.nickname}
                       className={visual.avatarSize}
-                      roundedClassName="rounded-lg"
+                      roundedClassName="rounded-xl"
+                      frameClassName={frame.className}
                     />
                   </div>
 
                   {/* Nickname + wide-spaced unboxed tag ("имя       тег") */}
                   <div className="flex flex-wrap items-baseline justify-center gap-x-5 gap-y-1 max-w-full">
-                    <span className="font-display text-lg sm:text-xl font-bold text-white group-hover:text-red-50 transition-colors truncate max-w-full">
+                    <span className="font-display text-lg sm:text-xl font-bold text-white transition-colors truncate max-w-full">
                       {player.nickname}
                     </span>
                     {player.tag && (
-                      <span className="text-xs sm:text-sm font-medium text-red-400/95 tracking-wide truncate max-w-[160px]">
+                      <span className="text-xs sm:text-sm font-medium nc-accent-text tracking-wide truncate max-w-[160px]">
                         {player.tag}
                       </span>
                     )}
                   </div>
+                  {roleLabel && (
+                    <span className={`mt-1.5 text-[11px] font-medium ${frame.textColor}`}>
+                      {roleLabel}
+                    </span>
+                  )}
                 </div>
 
                 {/* Bottom row: Hardest & Points */}
                 <div className="w-full border-t border-white/10 pt-4 flex items-end justify-between gap-4">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 mb-1">
-                      <Flame className="h-3.5 w-3.5 text-red-500/80 shrink-0" />
+                      <Flame className="h-3.5 w-3.5 nc-accent-text shrink-0" />
                       <span>Хардест</span>
                     </div>
                     <div className="text-sm font-semibold text-zinc-100 truncate">

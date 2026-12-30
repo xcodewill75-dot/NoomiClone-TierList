@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ChevronRight, Search } from 'lucide-react';
+import { getDisplayRoleLabel, getPlayerFrame } from '../lib/frames';
 import { Player } from '../types';
 import { AvatarImg } from './AvatarImg';
 
@@ -51,13 +52,13 @@ export function LeaderboardTable({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex items-center rounded-lg border border-zinc-800 bg-[#0f0f13] p-1">
+          <div className="inline-flex items-center rounded-lg border border-zinc-800 nc-card p-1">
             <button
               type="button"
               onClick={() => setShowAll(false)}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 !showAll
-                  ? 'bg-red-600 text-white'
+                  ? 'nc-accent-bg'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
@@ -68,7 +69,7 @@ export function LeaderboardTable({
               onClick={() => setShowAll(true)}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 showAll
-                  ? 'bg-red-600 text-white'
+                  ? 'nc-accent-bg'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
@@ -83,14 +84,14 @@ export function LeaderboardTable({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Поиск ника, тега, трюка..."
-              className="w-full rounded-lg border border-zinc-800 bg-[#0f0f13] py-2 pl-9 pr-3 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-red-600 focus:outline-none transition-colors"
+              className="w-full rounded-lg border border-zinc-800 nc-card py-2 pl-9 pr-3 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-white/40 focus:outline-none transition-colors"
             />
           </div>
         </div>
       </div>
 
       {/* Table container */}
-      <div className="overflow-hidden rounded-xl border border-zinc-800/90 bg-[#0d0d11]">
+      <div className="overflow-hidden rounded-xl border border-zinc-800/90 nc-card">
         {loading ? (
           <div className="divide-y divide-zinc-800/60">
             {[1, 2, 3, 4].map((row) => (
@@ -129,6 +130,8 @@ export function LeaderboardTable({
               </thead>
               <tbody className="divide-y divide-zinc-800/60">
                 {filtered.map(({ player, rank }) => {
+                  const frame = getPlayerFrame(player);
+                  const roleLabel = getDisplayRoleLabel(player.displayRole);
                   const rankColor =
                     rank === 1
                       ? 'text-amber-300'
@@ -142,7 +145,7 @@ export function LeaderboardTable({
                     <tr
                       key={player.uid}
                       onClick={() => onSelectPlayer(player, rank)}
-                      className="group cursor-pointer transition-colors hover:bg-red-950/20"
+                      className="group cursor-pointer transition-colors hover:bg-white/[0.04]"
                     >
                       <td className="py-3.5 pl-5 pr-3">
                         <span className={`font-mono text-sm font-bold tabular-nums ${rankColor}`}>
@@ -154,17 +157,25 @@ export function LeaderboardTable({
                           <AvatarImg
                             src={player.avatarUrl}
                             alt={player.nickname}
-                            className="w-11 h-11 ring-1 ring-zinc-700/70"
+                            className="w-11 h-11"
                             roundedClassName="rounded-lg"
+                            frameClassName={frame.className}
                           />
-                          <div className="flex flex-wrap items-baseline gap-x-5 gap-y-0.5 min-w-0">
-                            <span className="text-sm font-semibold text-white group-hover:text-red-300 transition-colors truncate max-w-[200px]">
-                              {player.nickname}
-                            </span>
-                            {player.tag && (
-                              <span className="text-xs font-medium text-red-400/90 truncate max-w-[140px]">
-                                {player.tag}
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-baseline gap-x-5 gap-y-0.5 min-w-0">
+                              <span className="text-sm font-semibold text-white group-hover:opacity-90 transition-opacity truncate max-w-[200px]">
+                                {player.nickname}
                               </span>
+                              {player.tag && (
+                                <span className="text-xs font-medium nc-accent-text truncate max-w-[140px]">
+                                  {player.tag}
+                                </span>
+                              )}
+                            </div>
+                            {roleLabel && (
+                              <div className={`text-[11px] font-medium mt-0.5 ${frame.textColor}`}>
+                                {roleLabel}
+                              </div>
                             )}
                           </div>
                         </div>
@@ -180,7 +191,7 @@ export function LeaderboardTable({
                           <span className="font-mono text-sm font-bold text-white tabular-nums">
                             {player.points.toLocaleString('ru-RU')}
                           </span>
-                          <ChevronRight className="h-4 w-4 text-zinc-600 group-hover:text-red-400 transition-colors" />
+                          <ChevronRight className="h-4 w-4 text-zinc-600 group-hover:text-white transition-colors" />
                         </div>
                       </td>
                     </tr>

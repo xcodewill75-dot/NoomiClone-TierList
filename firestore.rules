@@ -27,12 +27,34 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidKeyCode(code) {
+      return code is string && code.size() == 17 && code.matches('^NC-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$');
+    }
+
     function isOwnerAdmin() {
       return isVerified() && request.auth.token.email == 'xcodewill75@gmail.com';
     }
 
-    function isAdmin() {
-      return isOwnerAdmin() || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    function isFullAdmin() {
+      return isOwnerAdmin() || (
+        isVerified()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && (
+          !('role' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data)
+          || get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'admin'
+        )
+      );
+    }
+
+    function isJuniorAdmin() {
+      return isVerified()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && 'role' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'junior';
+    }
+
+    function isAnyAdmin() {
+      return isFullAdmin() || isJuniorAdmin();
     }
 
     function isBanned(uid) {
@@ -49,50 +71,36 @@ service cloud.firestore {
         );
     }
 
-    function isValidPlayer(data, uid) {
+    function isValidOptionalUrl(url) {
+      return url is string
+        && url.size() <= 500
+        && (url.size() == 0 || (url.size() >= 8 && url.matches('^https?://.+')));
+    }
+
+    function isValidPlayerData(data, uid) {
       return data.keys().hasAll([
-          'uid',
-          'nickname',
-          'tag',
-          'avatarUrl',
-          'points',
-          'hardestTrick',
-          'hardestPoints',
-          'approvedCount',
-          'createdAt',
-          'updatedAt'
+          'uid', 'nickname', 'tag', 'avatarUrl', 'points',
+          'hardestTrick', 'hardestPoints', 'approvedCount',
+          'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'uid',
-          'nickname',
-          'tag',
-          'avatarUrl',
-          'points',
-          'hardestTrick',
-          'hardestPoints',
-          'approvedCount',
-          'createdAt',
-          'updatedAt'
+          'uid', 'nickname', 'tag', 'avatarUrl', 'points',
+          'hardestTrick', 'hardestPoints', 'approvedCount',
+          'displayRole', 'rainbowUnlocked', 'rainbowKeyUsed',
+          'createdAt', 'updatedAt'
         ])
         && data.uid == uid
         && isValidId(data.uid)
-        && data.nickname is string
-        && data.nickname.size() >= 1
-        && data.nickname.size() <= 32
-        && data.tag is string
-        && data.tag.size() <= 24
+        && data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 32
+        && data.tag is string && data.tag.size() <= 24
         && isValidAvatarUrl(data.avatarUrl)
-        && data.points is int
-        && data.points >= 0
-        && data.points <= 10000000
-        && data.hardestTrick is string
-        && data.hardestTrick.size() <= 120
-        && data.hardestPoints is int
-        && data.hardestPoints >= 0
-        && data.hardestPoints <= 1000000
-        && data.approvedCount is int
-        && data.approvedCount >= 0
-        && data.approvedCount <= 10000
+        && data.points is int && data.points >= 0 && data.points <= 10000000
+        && data.hardestTrick is string && data.hardestTrick.size() <= 120
+        && data.hardestPoints is int && data.hardestPoints >= 0 && data.hardestPoints <= 1000000
+        && data.approvedCount is int && data.approvedCount >= 0 && data.approvedCount <= 10000
+        && (!('displayRole' in data) || data.displayRole in ['player', 'junior', 'admin', 'owner'])
+        && (!('rainbowUnlocked' in data) || data.rainbowUnlocked is bool)
+        && (!('rainbowKeyUsed' in data) || (data.rainbowKeyUsed is string && data.rainbowKeyUsed.size() <= 32))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -102,18 +110,17 @@ service cloud.firestore {
         && data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt'])
         && data.uid == uid
         && isValidId(data.uid)
-        && data.email is string
-        && data.email.size() >= 3
-        && data.email.size() <= 200
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidAdminRecord(data, adminUid) {
-      return data.keys().hasAll(['uid', 'grantedBy', 'createdAt'])
-        && data.keys().hasOnly(['uid', 'grantedBy', 'createdAt'])
+      return data.keys().hasAll(['uid', 'role', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'role', 'grantedBy', 'createdAt'])
         && data.uid == adminUid
         && isValidId(data.uid)
+        && data.role in ['admin', 'junior']
         && isValidId(data.grantedBy)
         && data.createdAt is timestamp;
     }
@@ -123,68 +130,102 @@ service cloud.firestore {
         && data.keys().hasOnly(['uid', 'nickname', 'reason', 'bannedBy', 'createdAt'])
         && data.uid == banUid
         && isValidId(data.uid)
-        && data.nickname is string
-        && data.nickname.size() >= 1
-        && data.nickname.size() <= 32
-        && data.reason is string
-        && data.reason.size() <= 200
+        && data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 32
+        && data.reason is string && data.reason.size() <= 200
         && isValidId(data.bannedBy)
         && data.createdAt is timestamp;
     }
 
     function isValidTrick(data, trickId) {
       return data.keys().hasAll([
-          'id',
-          'playerId',
-          'playerName',
-          'title',
-          'videoUrl',
-          'status',
-          'points',
-          'adminNote',
-          'reviewedBy',
-          'createdAt',
-          'updatedAt'
+          'id', 'playerId', 'playerName', 'title', 'videoUrl',
+          'status', 'points', 'adminNote', 'reviewedBy', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id',
-          'playerId',
-          'playerName',
-          'title',
-          'videoUrl',
-          'status',
-          'points',
-          'adminNote',
-          'reviewedBy',
-          'createdAt',
-          'updatedAt'
+          'id', 'playerId', 'playerName', 'title', 'videoUrl',
+          'status', 'points', 'adminNote', 'reviewedBy', 'createdAt', 'updatedAt'
         ])
         && data.id == trickId
         && isValidId(data.id)
         && isValidId(data.playerId)
-        && data.playerName is string
-        && data.playerName.size() >= 1
-        && data.playerName.size() <= 32
-        && data.title is string
-        && data.title.size() >= 2
-        && data.title.size() <= 100
-        && data.videoUrl is string
-        && data.videoUrl.size() >= 8
-        && data.videoUrl.size() <= 500
+        && data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 32
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 100
+        && data.videoUrl is string && data.videoUrl.size() >= 8 && data.videoUrl.size() <= 500
         && data.videoUrl.matches('^https?://.+')
         && data.status in ['pending', 'approved', 'rejected']
-        && data.points is int
-        && data.points >= 0
-        && data.points <= 100000
-        && data.adminNote is string
-        && data.adminNote.size() <= 300
-        && data.reviewedBy is string
-        && data.reviewedBy.size() <= 128
+        && data.points is int && data.points >= 0 && data.points <= 100000
+        && data.adminNote is string && data.adminNote.size() <= 300
+        && data.reviewedBy is string && data.reviewedBy.size() <= 128
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
-    // Read-only connectivity check document (prevents startup PERMISSION_DENIED console noise)
+    function isValidBattle(data, battleId) {
+      return data.keys().hasAll([
+          'id', 'title', 'player1Id', 'player1Name', 'player2Id', 'player2Name',
+          'player1Trick', 'player1VideoUrl', 'player2Trick', 'player2VideoUrl',
+          'status', 'winnerId', 'awardedPoints', 'adminNote', 'judgedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'player1Id', 'player1Name', 'player2Id', 'player2Name',
+          'player1Trick', 'player1VideoUrl', 'player2Trick', 'player2VideoUrl',
+          'status', 'winnerId', 'awardedPoints', 'adminNote', 'judgedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == battleId
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 100
+        && isValidId(data.player1Id)
+        && isValidId(data.player2Id)
+        && data.player1Id != data.player2Id
+        && data.player1Name is string && data.player1Name.size() >= 1 && data.player1Name.size() <= 32
+        && data.player2Name is string && data.player2Name.size() >= 1 && data.player2Name.size() <= 32
+        && data.player1Trick is string && data.player1Trick.size() <= 100
+        && isValidOptionalUrl(data.player1VideoUrl)
+        && data.player2Trick is string && data.player2Trick.size() <= 100
+        && isValidOptionalUrl(data.player2VideoUrl)
+        && data.status in ['invited', 'accepted', 'ready', 'completed', 'declined']
+        && data.winnerId is string && data.winnerId.size() <= 128
+        && data.awardedPoints is int && data.awardedPoints >= 0 && data.awardedPoints <= 100000
+        && data.adminNote is string && data.adminNote.size() <= 300
+        && data.judgedBy is string && data.judgedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKeyRequest(data, reqId) {
+      return data.keys().hasAll([
+          'id', 'playerId', 'playerName', 'status', 'issuedKey', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'playerId', 'playerName', 'status', 'issuedKey', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.id == reqId
+        && isValidId(data.id)
+        && isValidId(data.playerId)
+        && data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 32
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.issuedKey is string && data.issuedKey.size() <= 32
+        && data.adminNote is string && data.adminNote.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRainbowKey(data, code) {
+      return data.keys().hasAll(['code', 'targetUid', 'status', 'createdBy', 'usedBy', 'createdAt'])
+        && data.keys().hasOnly(['code', 'targetUid', 'status', 'createdBy', 'usedBy', 'createdAt', 'usedAt'])
+        && data.code == code
+        && isValidKeyCode(data.code)
+        && data.targetUid is string && data.targetUid.size() <= 128
+        && data.status in ['active', 'used']
+        && isValidId(data.createdBy)
+        && data.usedBy is string && data.usedBy.size() <= 128
+        && data.createdAt is timestamp
+        && (!('usedAt' in data) || data.usedAt is timestamp);
+    }
+
+    // Read-only connectivity check document
     match /test/connection {
       allow get: if true;
       allow list, write: if false;
@@ -199,36 +240,79 @@ service cloud.firestore {
         && isValidId(playerId)
         && playerId == request.auth.uid
         && !isBanned(request.auth.uid)
-        && isValidPlayer(incoming(), playerId)
+        && isValidPlayerData(incoming(), playerId)
         && incoming().points == 0
         && incoming().hardestTrick == ''
         && incoming().hardestPoints == 0
         && incoming().approvedCount == 0
+        && (!('displayRole' in incoming()) || incoming().displayRole == 'player' || (isOwnerAdmin() && incoming().displayRole == 'owner'))
+        && (!('rainbowUnlocked' in incoming()) || incoming().rainbowUnlocked == false || isOwnerAdmin())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
       allow update: if isVerified()
         && isValidId(playerId)
-        && isValidPlayer(incoming(), playerId)
+        && isValidPlayerData(incoming(), playerId)
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'nickname', 'tag', 'avatarUrl', 'points', 'hardestTrick', 'hardestPoints', 'approvedCount', 'updatedAt'
+          // Owner can edit any player field including displayRole and rainbowUnlocked
+          (isOwnerAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'nickname', 'tag', 'avatarUrl', 'points', 'hardestTrick', 'hardestPoints',
+            'approvedCount', 'displayRole', 'rainbowUnlocked', 'rainbowKeyUsed', 'updatedAt'
           ]))
-          || (playerId == request.auth.uid && !isBanned(request.auth.uid) && incoming().diff(existing()).affectedKeys().hasOnly([
-            'nickname', 'tag', 'avatarUrl', 'updatedAt'
+          // Full admin can edit scoring & assign/remove junior displayRole (cannot touch owner/admin roles)
+          || (isFullAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'nickname', 'tag', 'avatarUrl', 'points', 'hardestTrick', 'hardestPoints',
+            'approvedCount', 'updatedAt'
           ]))
+          || (
+            isFullAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayRole', 'updatedAt'])
+            && incoming().displayRole in ['junior', 'player']
+            && (!('displayRole' in existing()) || existing().displayRole in ['junior', 'player'])
+          )
+          // Junior admin can update scoring only when evaluating tricks
+          || (isJuniorAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'points', 'hardestTrick', 'hardestPoints', 'approvedCount', 'updatedAt'
+          ]))
+          // Regular player editing own profile
+          || (
+            playerId == request.auth.uid
+            && !isBanned(request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'nickname', 'tag', 'avatarUrl', 'updatedAt'
+            ])
+          )
+          // Regular player redeeming a genuine single-use Rainbow key atomically
+          || (
+            playerId == request.auth.uid
+            && !isBanned(request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'rainbowUnlocked', 'rainbowKeyUsed', 'updatedAt'
+            ])
+            && incoming().rainbowUnlocked == true
+            && (!('rainbowUnlocked' in existing()) || existing().rainbowUnlocked == false)
+            && isValidKeyCode(incoming().rainbowKeyUsed)
+            && exists(/databases/$(database)/documents/rainbowKeys/$(incoming().rainbowKeyUsed))
+            && get(/databases/$(database)/documents/rainbowKeys/$(incoming().rainbowKeyUsed)).data.status == 'active'
+            && (
+              get(/databases/$(database)/documents/rainbowKeys/$(incoming().rainbowKeyUsed)).data.targetUid == ''
+              || get(/databases/$(database)/documents/rainbowKeys/$(incoming().rainbowKeyUsed)).data.targetUid == request.auth.uid
+            )
+            && getAfter(/databases/$(database)/documents/rainbowKeys/$(incoming().rainbowKeyUsed)).data.status == 'used'
+            && getAfter(/databases/$(database)/documents/rainbowKeys/$(incoming().rainbowKeyUsed)).data.usedBy == request.auth.uid
+          )
         );
 
-      allow delete: if isAdmin() && isValidId(playerId) && playerId != request.auth.uid;
+      allow delete: if isFullAdmin() && isValidId(playerId) && playerId != request.auth.uid;
     }
 
-    // Isolated private user PII (owner or admin only)
+    // Isolated private user PII (owner or full admin only)
     match /userPrivate/{uid} {
-      allow get: if isVerified() && isValidId(uid) && (uid == request.auth.uid || isAdmin());
-      allow list: if isAdmin();
+      allow get: if isVerified() && isValidId(uid) && (uid == request.auth.uid || isFullAdmin());
+      allow list: if isFullAdmin();
 
       allow create: if isVerified()
         && isValidId(uid)
@@ -240,58 +324,75 @@ service cloud.firestore {
       allow update: if isVerified()
         && isValidId(uid)
         && isValidUserPrivate(incoming(), uid)
-        && (uid == request.auth.uid || isAdmin())
+        && (uid == request.auth.uid || isFullAdmin())
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
 
-      allow delete: if isAdmin() && isValidId(uid) && uid != request.auth.uid;
+      allow delete: if isFullAdmin() && isValidId(uid) && uid != request.auth.uid;
     }
 
-    // RBAC admin roster
+    // Tiered RBAC admin roster
     match /admins/{adminUid} {
-      allow get: if isVerified() && isValidId(adminUid) && (adminUid == request.auth.uid || isAdmin());
-      allow list: if isAdmin();
+      allow get: if isVerified() && isValidId(adminUid) && (adminUid == request.auth.uid || isAnyAdmin());
+      allow list: if isAnyAdmin();
 
-      allow create: if isAdmin()
-        && isValidId(adminUid)
+      allow create: if isValidId(adminUid)
         && isValidAdminRecord(incoming(), adminUid)
         && incoming().grantedBy == request.auth.uid
         && incoming().createdAt == request.time
-        && exists(/databases/$(database)/documents/players/$(adminUid));
+        && exists(/databases/$(database)/documents/players/$(adminUid))
+        && (
+          isOwnerAdmin()
+          || (isFullAdmin() && incoming().role == 'junior')
+        );
 
-      allow delete: if isAdmin()
+      allow update: if isOwnerAdmin()
         && isValidId(adminUid)
-        && adminUid != request.auth.uid;
+        && isValidAdminRecord(incoming(), adminUid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role']);
+
+      allow delete: if isValidId(adminUid)
+        && adminUid != request.auth.uid
+        && (
+          isOwnerAdmin()
+          || (
+            isFullAdmin()
+            && 'role' in existing()
+            && existing().role == 'junior'
+          )
+        );
     }
 
-    // Kicked/banned players roster
+    // Kicked/banned players roster (full admins only)
     match /bans/{banUid} {
-      allow get: if isVerified() && isValidId(banUid) && (banUid == request.auth.uid || isAdmin());
-      allow list: if isAdmin();
+      allow get: if isVerified() && isValidId(banUid) && (banUid == request.auth.uid || isFullAdmin());
+      allow list: if isFullAdmin();
 
-      allow create: if isAdmin()
+      allow create: if isFullAdmin()
         && isValidId(banUid)
         && banUid != request.auth.uid
         && isValidBanRecord(incoming(), banUid)
         && incoming().bannedBy == request.auth.uid
         && incoming().createdAt == request.time;
 
-      allow delete: if isAdmin() && isValidId(banUid);
+      allow delete: if isFullAdmin() && isValidId(banUid);
     }
 
-    // Trick submissions & approved tricks catalog
+    // Trick submissions & approved tricks catalog (junior + full + owner admins evaluate)
     match /tricks/{trickId} {
       allow get: if isValidId(trickId) && (
         existing().status == 'approved'
         || (isVerified() && existing().playerId == request.auth.uid)
-        || isAdmin()
+        || isAnyAdmin()
       );
 
       allow list: if existing().status == 'approved'
         || (isVerified() && existing().playerId == request.auth.uid)
-        || isAdmin();
+        || isAnyAdmin();
 
       allow create: if isVerified()
         && isValidId(trickId)
@@ -314,7 +415,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+          (isAnyAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'videoUrl', 'status', 'points', 'adminNote', 'reviewedBy', 'updatedAt'
           ]))
           || (
@@ -327,9 +428,146 @@ service cloud.firestore {
         );
 
       allow delete: if isValidId(trickId) && (
-        isAdmin()
+        isFullAdmin()
         || (isVerified() && existing().playerId == request.auth.uid && existing().status == 'pending')
       );
+    }
+
+    // Duels / Battles (public read for community viewing)
+    match /battles/{battleId} {
+      allow get: if isValidId(battleId);
+      allow list: if existing().status in ['invited', 'accepted', 'ready', 'completed', 'declined'];
+
+      allow create: if isVerified()
+        && isValidId(battleId)
+        && !isBanned(request.auth.uid)
+        && isValidBattle(incoming(), battleId)
+        && incoming().player1Id == request.auth.uid
+        && incoming().status == 'invited'
+        && incoming().player1Trick == ''
+        && incoming().player1VideoUrl == ''
+        && incoming().player2Trick == ''
+        && incoming().player2VideoUrl == ''
+        && incoming().winnerId == ''
+        && incoming().awardedPoints == 0
+        && incoming().adminNote == ''
+        && incoming().judgedBy == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/players/$(request.auth.uid))
+        && exists(/databases/$(database)/documents/players/$(incoming().player2Id));
+
+      allow update: if isVerified()
+        && isValidId(battleId)
+        && isValidBattle(incoming(), battleId)
+        && incoming().id == existing().id
+        && incoming().player1Id == existing().player1Id
+        && incoming().player2Id == existing().player2Id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Admin judging battle
+          (
+            isAnyAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'winnerId', 'awardedPoints', 'adminNote', 'judgedBy', 'updatedAt'
+            ])
+            && incoming().status in ['completed', 'declined']
+          )
+          // Player 2 accepting or declining invite
+          || (
+            existing().player2Id == request.auth.uid
+            && !isBanned(request.auth.uid)
+            && existing().status == 'invited'
+            && incoming().status in ['accepted', 'declined']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Player 1 submitting video after accepted
+          || (
+            existing().player1Id == request.auth.uid
+            && !isBanned(request.auth.uid)
+            && existing().status in ['accepted', 'ready']
+            && incoming().status in ['accepted', 'ready']
+            && incoming().player1VideoUrl.size() >= 8
+            && incoming().diff(existing()).affectedKeys().hasOnly(['player1Trick', 'player1VideoUrl', 'status', 'updatedAt'])
+          )
+          // Player 2 submitting video after accepted
+          || (
+            existing().player2Id == request.auth.uid
+            && !isBanned(request.auth.uid)
+            && existing().status in ['accepted', 'ready']
+            && incoming().status in ['accepted', 'ready']
+            && incoming().player2VideoUrl.size() >= 8
+            && incoming().diff(existing()).affectedKeys().hasOnly(['player2Trick', 'player2VideoUrl', 'status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(battleId) && (
+        isFullAdmin()
+        || (isVerified() && existing().player1Id == request.auth.uid && existing().status == 'invited')
+      );
+    }
+
+    // Rainbow theme key requests (player creates, owner approves/issues key)
+    match /keyRequests/{reqId} {
+      allow get: if isVerified() && isValidId(reqId) && (existing().playerId == request.auth.uid || isOwnerAdmin());
+      allow list: if isOwnerAdmin() || (isVerified() && existing().playerId == request.auth.uid);
+
+      allow create: if isVerified()
+        && isValidId(reqId)
+        && !isBanned(request.auth.uid)
+        && isValidKeyRequest(incoming(), reqId)
+        && incoming().playerId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().issuedKey == ''
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwnerAdmin()
+        && isValidId(reqId)
+        && isValidKeyRequest(incoming(), reqId)
+        && incoming().id == existing().id
+        && incoming().playerId == existing().playerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'issuedKey', 'adminNote', 'updatedAt']);
+
+      allow delete: if isOwnerAdmin() && isValidId(reqId);
+    }
+
+    // Single-use Rainbow activation keys
+    match /rainbowKeys/{keyCode} {
+      allow get: if isVerified() && isValidKeyCode(keyCode) && (
+        isOwnerAdmin()
+        || existing().targetUid == ''
+        || existing().targetUid == request.auth.uid
+      );
+      allow list: if isOwnerAdmin();
+
+      allow create: if isOwnerAdmin()
+        && isValidKeyCode(keyCode)
+        && isValidRainbowKey(incoming(), keyCode)
+        && incoming().status == 'active'
+        && incoming().usedBy == ''
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerified()
+        && isValidKeyCode(keyCode)
+        && isValidRainbowKey(incoming(), keyCode)
+        && existing().status == 'active'
+        && incoming().status == 'used'
+        && incoming().code == existing().code
+        && incoming().targetUid == existing().targetUid
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().usedBy == request.auth.uid
+        && incoming().usedAt == request.time
+        && (existing().targetUid == '' || existing().targetUid == request.auth.uid)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'usedBy', 'usedAt']);
+
+      allow delete: if isOwnerAdmin() && isValidKeyCode(keyCode);
     }
   }
 }

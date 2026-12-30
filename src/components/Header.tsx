@@ -1,11 +1,12 @@
 import { LogIn, LogOut, Menu, X } from 'lucide-react';
 import { useState } from 'react';
-import { ActiveTab, AuthState } from '../types';
+import { ActiveTab, AuthState, ThemeId } from '../types';
 
 interface HeaderProps {
   activeTab: ActiveTab;
   onSelectTab: (tab: ActiveTab) => void;
   authState: AuthState;
+  theme: ThemeId;
   pendingCount: number;
   onOpenAuth: () => void;
   onSignOut: () => void;
@@ -15,6 +16,7 @@ export function Header({
   activeTab,
   onSelectTab,
   authState,
+  theme,
   pendingCount,
   onOpenAuth,
   onSignOut,
@@ -23,8 +25,10 @@ export function Header({
 
   const navItems: { id: ActiveTab; label: string }[] = [
     { id: 'tierlist', label: 'Тирлист' },
+    { id: 'battles', label: 'Батлы' },
     { id: 'submit', label: 'Добавить трюк' },
     { id: 'profile', label: 'Профиль' },
+    { id: 'settings', label: 'Настройки' },
     ...(authState.isAdmin
       ? [
           {
@@ -41,19 +45,26 @@ export function Header({
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-red-950/60 bg-[#070709]/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6">
+    <header className="sticky top-0 z-40 border-b nc-header-bg backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-4 sm:px-6">
         {/* Zone 1: Single-element brand wordmark */}
         <button
           type="button"
           onClick={() => handleNav('tierlist')}
           className="font-display text-lg sm:text-xl font-bold tracking-tight text-white glow-text-red whitespace-nowrap shrink-0 cursor-pointer transition-opacity hover:opacity-90"
         >
-          Noomi<span className="text-red-500">Clone</span>
+          {theme === 'rainbow' ? (
+            <span className="nc-rainbow-text">NoomiClone</span>
+          ) : (
+            <>
+              Noomi<span className="nc-accent-text">Clone</span>
+              {theme === 'noomifroz' && <span className="ml-1 text-base">🧊</span>}
+            </>
+          )}
         </button>
 
         {/* Zone 2: Clean single-line typography nav links */}
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
+        <nav className="hidden lg:flex items-center gap-5 text-sm font-medium">
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
             return (
@@ -67,7 +78,7 @@ export function Header({
               >
                 {item.label}
                 {isActive && (
-                  <span className="absolute inset-x-0 -bottom-[17px] h-[2px] bg-red-500 shadow-[0_0_10px_rgba(239,68,68,0.9)]" />
+                  <span className="absolute inset-x-0 -bottom-[17px] h-[2px] nc-accent-line" />
                 )}
               </button>
             );
@@ -80,16 +91,16 @@ export function Header({
             <button
               type="button"
               onClick={onSignOut}
-              className="hidden sm:inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/80 px-4 py-2 text-xs font-semibold text-zinc-200 transition-colors hover:border-red-700/70 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/80 px-4 py-2 text-xs font-semibold text-zinc-200 transition-colors hover:border-white/30 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <LogOut className="h-3.5 w-3.5 text-red-400" />
+              <LogOut className="h-3.5 w-3.5 nc-accent-text" />
               {authState.mode === 'guest' ? 'Выйти из гостя' : 'Выйти'}
             </button>
           ) : (
             <button
               type="button"
               onClick={onOpenAuth}
-              className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white transition-all hover:bg-red-500 glow-red-sm whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg nc-accent-bg px-4 py-2 text-xs font-semibold transition-all glow-red-sm whitespace-nowrap shrink-0 cursor-pointer"
             >
               <LogIn className="h-3.5 w-3.5" />
               Войти
@@ -100,16 +111,16 @@ export function Header({
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label="Открыть меню"
-            className="md:hidden inline-flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/70 text-zinc-200 hover:border-red-700/60 cursor-pointer"
+            className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/70 text-zinc-200 hover:border-white/30 cursor-pointer"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
       </div>
 
-      {/* Mobile Drawer */}
+      {/* Mobile / Tablet Drawer */}
       {mobileOpen && (
-        <div className="md:hidden border-t border-red-950/60 bg-[#0b0b0f] px-4 py-3 space-y-1">
+        <div className="lg:hidden border-t nc-accent-border bg-[#0b0b0f]/95 px-4 py-3 space-y-1">
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
             return (
@@ -119,7 +130,7 @@ export function Header({
                 onClick={() => handleNav(item.id)}
                 className={`block w-full text-left rounded-lg px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer ${
                   isActive
-                    ? 'bg-red-950/50 text-white'
+                    ? 'bg-white/10 text-white'
                     : 'text-zinc-300 hover:bg-zinc-900 hover:text-white'
                 }`}
               >
@@ -134,7 +145,7 @@ export function Header({
                 setMobileOpen(false);
                 onSignOut();
               }}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-red-400 hover:bg-red-950/30 cursor-pointer"
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium nc-accent-text hover:bg-white/5 cursor-pointer"
             >
               <LogOut className="h-4 w-4" />
               {authState.mode === 'guest' ? 'Выйти из гостя' : 'Выйти из аккаунта'}

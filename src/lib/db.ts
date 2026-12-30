@@ -19,10 +19,16 @@ import {
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   AdminRecord,
+  AdminTier,
   BanRecord,
+  Battle,
+  DisplayRole,
+  KeyRequest,
   LIMITS,
   OWNER_ADMIN_EMAIL,
   Player,
+  RAINBOW_KEY_REGEX,
+  RainbowKey,
   Trick,
 } from '../types';
 import { normalizeHttpUrl } from './avatar';
@@ -34,6 +40,29 @@ function clampString(value: string, max: number): string {
 function toSafeInt(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
   return Math.max(min, Math.min(max, Math.round(value)));
+}
+
+const KEY_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function randomGroup(len: number): string {
+  const arr = new Uint8Array(len);
+  crypto.getRandomValues(arr);
+  let out = '';
+  for (let i = 0; i < len; i++) {
+    out += KEY_CHARS[arr[i] % KEY_CHARS.length];
+  }
+  return out;
+}
+
+export async function generateUniqueRainbowKeyCode(): Promise<string> {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const code = `NC-${randomGroup(4)}-${randomGroup(4)}-${randomGroup(4)}`;
+    const existingSnap = await getDoc(doc(db, 'rainbowKeys', code));
+    if (!existingSnap.exists()) {
+      return code;
+    }
+  }
+  throw new Error('Не удалось сгенерировать уникальный ключ. Попробуйте ещё раз.');
 }
 
 export async function checkIsBanned(
@@ -57,6 +86,7 @@ export async function checkIsBanned(
 
 export async function ensurePlayerProfile(user: User): Promise<Player> {
   const uid = user.uid;
+  const isOwner = Boolean(user.emailVerified && user.email === OWNER_ADMIN_EMAIL);
   const playerPath = `players/${uid}`;
   const privatePath = `userPrivate/${uid}`;
 
@@ -79,6 +109,9 @@ export async function ensurePlayerProfile(user: User): Promise<Player> {
         hardestTrick: '',
         hardestPoints: 0,
         approvedCount: 0,
+        displayRole: isOwner ? 'owner' : 'player',
+        rainbowUnlocked: isOwner,
+        rainbowKeyUsed: '',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
@@ -87,9 +120,18 @@ export async function ensurePlayerProfile(user: User): Promise<Player> {
       player = freshSnap.data() as Player;
     } else {
       player = snap.data() as Player;
+      // Ensure owner profile always carries owner displayRole & unlocked rainbow theme
+      if (isOwner && (player.displayRole !== 'owner' || !player.rainbowUnlocked)) {
+        await updateDoc(playerRef, {
+          displayRole: 'owner',
+          rainbowUnlocked: true,
+          updatedAt: serverTimestamp(),
+        });
+        const freshSnap = await getDoc(playerRef);
+        player = freshSnap.data() as Player;
+      }
     }
 
-    // Store private email in isolated collection
     if (user.email) {
       const privRef = doc(db, 'userPrivate', uid);
       const privSnap = await getDoc(privRef);
@@ -114,18 +156,30 @@ export async function ensurePlayerProfile(user: User): Promise<Player> {
   }
 }
 
-export async function checkIsAdmin(user: User): Promise<{ isAdmin: boolean; isOwner: boolean }> {
+export async function checkIsAdmin(
+  user: User,
+): Promise<{ adminTier: AdminTier; isAdmin: boolean; isFullAdmin: boolean; isOwner: boolean }> {
   const isOwner = Boolean(user.emailVerified && user.email === OWNER_ADMIN_EMAIL);
   if (isOwner) {
-    return { isAdmin: true, isOwner: true };
+    return { adminTier: 'owner', isAdmin: true, isFullAdmin: true, isOwner: true };
   }
   if (!user.emailVerified) {
-    return { isAdmin: false, isOwner: false };
+    return { adminTier: 'none', isAdmin: false, isFullAdmin: false, isOwner: false };
   }
   const path = `admins/${user.uid}`;
   try {
     const snap = await getDoc(doc(db, 'admins', user.uid));
-    return { isAdmin: snap.exists(), isOwner: false };
+    if (!snap.exists()) {
+      return { adminTier: 'none', isAdmin: false, isFullAdmin: false, isOwner: false };
+    }
+    const rec = snap.data() as AdminRecord;
+    const role = rec.role === 'junior' ? 'junior' : 'admin';
+    return {
+      adminTier: role,
+      isAdmin: true,
+      isFullAdmin: role === 'admin',
+      isOwner: false,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
   }
@@ -233,11 +287,7 @@ export async function fetchMyTricks(uid: string): Promise<Trick[]> {
     const snap = await getDocs(q);
     return snap.docs
       .map((d) => d.data() as Trick)
-      .sort((a, b) => {
-        const at = a.createdAt?.toMillis() ?? 0;
-        const bt = b.createdAt?.toMillis() ?? 0;
-        return bt - at;
-      });
+      .sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -259,11 +309,7 @@ export async function fetchAllTricksAdmin(): Promise<Trick[]> {
     const snap = await getDocs(q);
     return snap.docs
       .map((d) => d.data() as Trick)
-      .sort((a, b) => {
-        const at = a.createdAt?.toMillis() ?? 0;
-        const bt = b.createdAt?.toMillis() ?? 0;
-        return bt - at;
-      });
+      .sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -347,8 +393,12 @@ export async function approveTrickAdmin(
       updatedAt: serverTimestamp(),
     });
     if (playerSnap.exists()) {
+      const existingData = playerSnap.data() as Player;
+      const oldTrickPts = trick.status === 'approved' ? trick.points || 0 : 0;
+      // Preserve any bonus points earned from battles
+      const basePoints = Math.max(existingData.points + (cleanPoints - oldTrickPts), stats.points);
       batch.update(playerRef, {
-        points: stats.points,
+        points: toSafeInt(basePoints, 0, LIMITS.PLAYER_POINTS_MAX),
         hardestTrick: stats.hardestTrick,
         hardestPoints: stats.hardestPoints,
         approvedCount: stats.approvedCount,
@@ -385,8 +435,10 @@ export async function rejectTrickAdmin(
         computePlayerStats(trick.playerId, undefined, trick.id),
       ]);
       if (playerSnap.exists()) {
+        const existingData = playerSnap.data() as Player;
+        const nextPoints = Math.max(0, existingData.points - (trick.points || 0));
         batch.update(playerRef, {
-          points: stats.points,
+          points: toSafeInt(nextPoints, 0, LIMITS.PLAYER_POINTS_MAX),
           hardestTrick: stats.hardestTrick,
           hardestPoints: stats.hardestPoints,
           approvedCount: stats.approvedCount,
@@ -414,8 +466,10 @@ export async function deleteTrickAdmin(trick: Trick): Promise<void> {
         computePlayerStats(trick.playerId, undefined, trick.id),
       ]);
       if (playerSnap.exists()) {
+        const existingData = playerSnap.data() as Player;
+        const nextPoints = Math.max(0, existingData.points - (trick.points || 0));
         batch.update(playerRef, {
-          points: stats.points,
+          points: toSafeInt(nextPoints, 0, LIMITS.PLAYER_POINTS_MAX),
           hardestTrick: stats.hardestTrick,
           hardestPoints: stats.hardestPoints,
           approvedCount: stats.approvedCount,
@@ -510,12 +564,8 @@ export async function kickPlayerAdmin(
     for (const d of tricksSnap.docs) {
       batch.delete(d.ref);
     }
-    if (adminSnap.exists()) {
-      batch.delete(adminSnap.ref);
-    }
-    if (privSnap.exists()) {
-      batch.delete(privSnap.ref);
-    }
+    if (adminSnap.exists()) batch.delete(adminSnap.ref);
+    if (privSnap.exists()) batch.delete(privSnap.ref);
     batch.delete(doc(db, 'players', player.uid));
 
     if (options.ban) {
@@ -544,24 +594,387 @@ export async function unbanPlayerAdmin(targetUid: string): Promise<void> {
   }
 }
 
-export async function grantAdminRole(targetUid: string, currentAdminUid: string): Promise<void> {
+/**
+ * Sets a player's role ('junior' | 'admin' | 'player') atomically in /admins and /players.displayRole
+ */
+export async function setPlayerAdminRole(
+  targetUid: string,
+  nextRole: 'player' | 'junior' | 'admin',
+  currentAdminUid: string,
+): Promise<void> {
   const path = `admins/${targetUid}`;
   try {
-    await setDoc(doc(db, 'admins', targetUid), {
-      uid: targetUid,
-      grantedBy: currentAdminUid,
-      createdAt: serverTimestamp(),
+    const adminRef = doc(db, 'admins', targetUid);
+    const playerRef = doc(db, 'players', targetUid);
+    const existingAdmin = await getDoc(adminRef);
+
+    const batch = writeBatch(db);
+    if (nextRole === 'player') {
+      if (existingAdmin.exists()) batch.delete(adminRef);
+    } else if (existingAdmin.exists()) {
+      batch.update(adminRef, { role: nextRole });
+    } else {
+      batch.set(adminRef, {
+        uid: targetUid,
+        role: nextRole,
+        grantedBy: currentAdminUid,
+        createdAt: serverTimestamp(),
+      });
+    }
+    batch.update(playerRef, {
+      displayRole: nextRole as DisplayRole,
+      updatedAt: serverTimestamp(),
     });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+// ==========================================
+// BATTLES / DUELS
+// ==========================================
+
+export function subscribeBattles(
+  onData: (battles: Battle[]) => void,
+  onError?: (err: Error) => void,
+): Unsubscribe {
+  const path = 'battles';
+  const q = query(
+    collection(db, path),
+    where('status', 'in', ['invited', 'accepted', 'ready', 'completed', 'declined']),
+    limit(100),
+  );
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs
+        .map((d) => d.data() as Battle)
+        .sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
+      onData(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onError) onError(wrapped as Error);
+      }
+    },
+  );
+}
+
+export async function createBattle(
+  player1: Player,
+  player2: Player,
+  title: string,
+): Promise<string> {
+  const newRef = doc(collection(db, 'battles'));
+  const path = `battles/${newRef.id}`;
+  try {
+    await setDoc(newRef, {
+      id: newRef.id,
+      title: clampString(title, LIMITS.BATTLE_TITLE_MAX),
+      player1Id: player1.uid,
+      player1Name: clampString(player1.nickname, LIMITS.NICKNAME_MAX) || 'Игрок 1',
+      player2Id: player2.uid,
+      player2Name: clampString(player2.nickname, LIMITS.NICKNAME_MAX) || 'Игрок 2',
+      player1Trick: '',
+      player1VideoUrl: '',
+      player2Trick: '',
+      player2VideoUrl: '',
+      status: 'invited',
+      winnerId: '',
+      awardedPoints: 0,
+      adminNote: '',
+      judgedBy: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return newRef.id;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 }
 
-export async function revokeAdminRole(targetUid: string): Promise<void> {
-  const path = `admins/${targetUid}`;
+export async function respondToBattle(
+  battleId: string,
+  accept: boolean,
+): Promise<void> {
+  const path = `battles/${battleId}`;
   try {
-    await deleteDoc(doc(db, 'admins', targetUid));
+    await updateDoc(doc(db, 'battles', battleId), {
+      status: accept ? 'accepted' : 'declined',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function submitBattleEntry(
+  battle: Battle,
+  playerUid: string,
+  trickTitle: string,
+  videoUrl: string,
+): Promise<void> {
+  const path = `battles/${battle.id}`;
+  const cleanUrl = clampString(normalizeHttpUrl(videoUrl), LIMITS.VIDEO_URL_MAX);
+  const cleanTrick = clampString(trickTitle, LIMITS.TRICK_TITLE_MAX);
+  const isP1 = battle.player1Id === playerUid;
+  const otherSubmitted = isP1
+    ? Boolean(battle.player2VideoUrl && battle.player2VideoUrl.length >= 8)
+    : Boolean(battle.player1VideoUrl && battle.player1VideoUrl.length >= 8);
+
+  try {
+    const updates = isP1
+      ? {
+          player1Trick: cleanTrick,
+          player1VideoUrl: cleanUrl,
+          status: otherSubmitted ? 'ready' : 'accepted',
+          updatedAt: serverTimestamp(),
+        }
+      : {
+          player2Trick: cleanTrick,
+          player2VideoUrl: cleanUrl,
+          status: otherSubmitted ? 'ready' : 'accepted',
+          updatedAt: serverTimestamp(),
+        };
+
+    await updateDoc(doc(db, 'battles', battle.id), updates);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function judgeBattleAdmin(
+  battle: Battle,
+  winnerId: string,
+  awardedPoints: number,
+  adminUid: string,
+  adminNote: string,
+): Promise<void> {
+  const path = `battles/${battle.id}`;
+  const cleanPoints = toSafeInt(awardedPoints, 0, LIMITS.TRICK_POINTS_MAX);
+  const cleanNote = clampString(adminNote, LIMITS.ADMIN_NOTE_MAX);
+
+  try {
+    const winnerRef = doc(db, 'players', winnerId);
+    const winnerSnap = await getDoc(winnerRef);
+
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'battles', battle.id), {
+      status: 'completed',
+      winnerId,
+      awardedPoints: cleanPoints,
+      adminNote: cleanNote,
+      judgedBy: adminUid,
+      updatedAt: serverTimestamp(),
+    });
+
+    if (winnerSnap.exists() && cleanPoints > 0) {
+      const wData = winnerSnap.data() as Player;
+      batch.update(winnerRef, {
+        points: toSafeInt((wData.points || 0) + cleanPoints, 0, LIMITS.PLAYER_POINTS_MAX),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteBattle(battleId: string): Promise<void> {
+  const path = `battles/${battleId}`;
+  try {
+    await deleteDoc(doc(db, 'battles', battleId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ==========================================
+// RAINBOW THEME KEYS & REQUESTS
+// ==========================================
+
+export async function requestRainbowKey(player: Player): Promise<string> {
+  const newRef = doc(collection(db, 'keyRequests'));
+  const path = `keyRequests/${newRef.id}`;
+  try {
+    await setDoc(newRef, {
+      id: newRef.id,
+      playerId: player.uid,
+      playerName: clampString(player.nickname, LIMITS.NICKNAME_MAX) || 'Игрок',
+      status: 'pending',
+      issuedKey: '',
+      adminNote: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return newRef.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchMyKeyRequests(uid: string): Promise<KeyRequest[]> {
+  const path = 'keyRequests';
+  try {
+    const q = query(collection(db, path), where('playerId', '==', uid), limit(20));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as KeyRequest)
+      .sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllKeyRequestsOwner(): Promise<KeyRequest[]> {
+  const path = 'keyRequests';
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(100)));
+    return snap.docs
+      .map((d) => d.data() as KeyRequest)
+      .sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllRainbowKeysOwner(): Promise<RainbowKey[]> {
+  const path = 'rainbowKeys';
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(100)));
+    return snap.docs
+      .map((d) => d.data() as RainbowKey)
+      .sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function approveKeyRequestOwner(
+  req: KeyRequest,
+  ownerUid: string,
+  adminNote: string,
+): Promise<string> {
+  const path = `keyRequests/${req.id}`;
+  try {
+    const code = await generateUniqueRainbowKeyCode();
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'rainbowKeys', code), {
+      code,
+      targetUid: req.playerId,
+      status: 'active',
+      createdBy: ownerUid,
+      usedBy: '',
+      createdAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'keyRequests', req.id), {
+      status: 'approved',
+      issuedKey: code,
+      adminNote: clampString(adminNote, 200),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return code;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function rejectKeyRequestOwner(
+  req: KeyRequest,
+  adminNote: string,
+): Promise<void> {
+  const path = `keyRequests/${req.id}`;
+  try {
+    await updateDoc(doc(db, 'keyRequests', req.id), {
+      status: 'rejected',
+      adminNote: clampString(adminNote, 200),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function createManualRainbowKeyOwner(
+  ownerUid: string,
+  targetUid: string,
+): Promise<string> {
+  const code = await generateUniqueRainbowKeyCode();
+  const path = `rainbowKeys/${code}`;
+  try {
+    await setDoc(doc(db, 'rainbowKeys', code), {
+      code,
+      targetUid: targetUid.trim(),
+      status: 'active',
+      createdBy: ownerUid,
+      usedBy: '',
+      createdAt: serverTimestamp(),
+    });
+    return code;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteRainbowKeyOwner(code: string): Promise<void> {
+  const path = `rainbowKeys/${code}`;
+  try {
+    await deleteDoc(doc(db, 'rainbowKeys', code));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function redeemRainbowKey(uid: string, rawCode: string): Promise<void> {
+  const code = rawCode.trim().toUpperCase();
+  if (!RAINBOW_KEY_REGEX.test(code)) {
+    throw new Error('Неверный формат ключа. Пример: NC-7K9P-M2XQ-4R8V');
+  }
+
+  const keyRef = doc(db, 'rainbowKeys', code);
+  try {
+    const keySnap = await getDoc(keyRef);
+    if (!keySnap.exists()) {
+      throw new Error('Такого ключа не существует.');
+    }
+    const keyData = keySnap.data() as RainbowKey;
+    if (keyData.status !== 'active') {
+      throw new Error('Этот ключ уже был использован (1 активация).');
+    }
+    if (keyData.targetUid && keyData.targetUid !== uid) {
+      throw new Error('Этот ключ выдан для другого игрока.');
+    }
+
+    const batch = writeBatch(db);
+    batch.update(keyRef, {
+      status: 'used',
+      usedBy: uid,
+      usedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'players', uid), {
+      rainbowUnlocked: true,
+      rainbowKeyUsed: code,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('не существует') ||
+        error.message.includes('уже был использован') ||
+        error.message.includes('для другого игрока') ||
+        error.message.includes('Неверный формат'))
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, `rainbowKeys/${code}`);
   }
 }

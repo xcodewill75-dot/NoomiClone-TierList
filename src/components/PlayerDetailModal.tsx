@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Award, Crown, ExternalLink, Flame, X } from 'lucide-react';
 import { getSafeHref, getVideoPlatformLabel } from '../lib/avatar';
 import { fetchApprovedTricksForPlayer } from '../lib/db';
+import { getDisplayRoleLabel, getPlayerFrame } from '../lib/frames';
 import { Player, Trick } from '../types';
 import { AvatarImg } from './AvatarImg';
 
@@ -43,6 +44,8 @@ export function PlayerDetailModal({ player, rank, onClose }: PlayerDetailModalPr
   const isGold = rank === 1;
   const isSilver = rank === 2;
   const isBronze = rank === 3;
+  const frame = getPlayerFrame(player);
+  const roleLabel = getDisplayRoleLabel(player.displayRole);
 
   const borderClass = isGold
     ? 'border-amber-300/60 glow-gold'
@@ -50,7 +53,7 @@ export function PlayerDetailModal({ player, rank, onClose }: PlayerDetailModalPr
     ? 'border-slate-300/50 glow-silver'
     : isBronze
     ? 'border-amber-600/60 glow-bronze'
-    : 'border-red-900/60 glow-red-md';
+    : 'nc-accent-border glow-red-md';
 
   const rankLabelClass = isGold
     ? 'text-amber-300'
@@ -58,7 +61,7 @@ export function PlayerDetailModal({ player, rank, onClose }: PlayerDetailModalPr
     ? 'text-slate-200'
     : isBronze
     ? 'text-amber-400'
-    : 'text-red-400';
+    : 'nc-accent-text';
 
   const metalText = isGold ? 'Золото' : isSilver ? 'Серебро' : isBronze ? 'Бронза' : null;
   const RankIcon = isGold ? Crown : Award;
@@ -69,7 +72,7 @@ export function PlayerDetailModal({ player, rank, onClose }: PlayerDetailModalPr
       onClick={onClose}
     >
       <div
-        className={`relative w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-xl border bg-[#0c0c10] ${borderClass}`}
+        className={`relative w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-xl border nc-card ${borderClass}`}
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -87,8 +90,9 @@ export function PlayerDetailModal({ player, rank, onClose }: PlayerDetailModalPr
             <AvatarImg
               src={player.avatarUrl}
               alt={player.nickname}
-              className="w-28 h-28 sm:w-32 sm:h-32 ring-2 ring-white/15"
+              className="w-28 h-28 sm:w-32 sm:h-32"
               roundedClassName="rounded-xl"
+              frameClassName={frame.className}
             />
 
             <div className="flex-1 text-center sm:text-left min-w-0">
@@ -105,8 +109,18 @@ export function PlayerDetailModal({ player, rank, onClose }: PlayerDetailModalPr
                   {player.nickname}
                 </h2>
                 {player.tag && (
-                  <span className="text-sm font-medium text-red-400">{player.tag}</span>
+                  <span className="text-sm font-medium nc-accent-text">{player.tag}</span>
                 )}
+              </div>
+
+              <div className="mt-1.5 text-xs text-zinc-400 flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                {roleLabel && (
+                  <>
+                    <span className={`font-semibold ${frame.textColor}`}>{roleLabel}</span>
+                    <span aria-hidden="true">·</span>
+                  </>
+                )}
+                <span>{frame.label}</span>
               </div>
 
               <div className="mt-5 grid grid-cols-2 sm:grid-cols-3 gap-4 text-left">

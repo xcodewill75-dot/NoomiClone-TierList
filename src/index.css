@@ -6,9 +6,116 @@
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
+/* Theme CSS variables (default: crimson) */
+:root,
+[data-theme="crimson"] {
+  --nc-bg: #070709;
+  --nc-surface: #0d0d12;
+  --nc-surface-alt: #121016;
+  --nc-border: rgba(127, 29, 29, 0.55);
+  --nc-accent: #e11d48;
+  --nc-accent-hover: #f43f5e;
+  --nc-accent-soft: #fb7185;
+  --nc-glow-top: rgba(220, 38, 38, 0.22);
+  --nc-glow-right: rgba(225, 29, 72, 0.1);
+  --nc-glow-left: rgba(153, 27, 27, 0.11);
+  --nc-shadow: rgba(239, 68, 68, 0.45);
+  --nc-text-glow: rgba(239, 68, 68, 0.55);
+}
+
+[data-theme="emerald"] {
+  --nc-bg: #050908;
+  --nc-surface: #0b1210;
+  --nc-surface-alt: #0f1916;
+  --nc-border: rgba(16, 185, 129, 0.35);
+  --nc-accent: #059669;
+  --nc-accent-hover: #10b981;
+  --nc-accent-soft: #34d399;
+  --nc-glow-top: rgba(16, 185, 129, 0.2);
+  --nc-glow-right: rgba(5, 150, 105, 0.1);
+  --nc-glow-left: rgba(4, 120, 87, 0.11);
+  --nc-shadow: rgba(16, 185, 129, 0.42);
+  --nc-text-glow: rgba(52, 211, 153, 0.48);
+}
+
+[data-theme="violet"] {
+  --nc-bg: #08060c;
+  --nc-surface: #100c18;
+  --nc-surface-alt: #161121;
+  --nc-border: rgba(139, 92, 246, 0.38);
+  --nc-accent: #7c3aed;
+  --nc-accent-hover: #8b5cf6;
+  --nc-accent-soft: #c4b5fd;
+  --nc-glow-top: rgba(124, 58, 237, 0.22);
+  --nc-glow-right: rgba(168, 85, 247, 0.11);
+  --nc-glow-left: rgba(91, 33, 182, 0.12);
+  --nc-shadow: rgba(139, 92, 246, 0.45);
+  --nc-text-glow: rgba(167, 139, 250, 0.52);
+}
+
+[data-theme="amber"] {
+  --nc-bg: #090705;
+  --nc-surface: #130f0b;
+  --nc-surface-alt: #1a140e;
+  --nc-border: rgba(217, 119, 6, 0.38);
+  --nc-accent: #d97706;
+  --nc-accent-hover: #f59e0b;
+  --nc-accent-soft: #fcd34d;
+  --nc-glow-top: rgba(217, 119, 6, 0.2);
+  --nc-glow-right: rgba(245, 158, 11, 0.09);
+  --nc-glow-left: rgba(146, 64, 14, 0.12);
+  --nc-shadow: rgba(245, 158, 11, 0.42);
+  --nc-text-glow: rgba(251, 191, 36, 0.48);
+}
+
+[data-theme="ocean"] {
+  --nc-bg: #05080d;
+  --nc-surface: #0a1019;
+  --nc-surface-alt: #0f1724;
+  --nc-border: rgba(56, 189, 248, 0.36);
+  --nc-accent: #0284c7;
+  --nc-accent-hover: #0ea5e9;
+  --nc-accent-soft: #7dd3fc;
+  --nc-glow-top: rgba(14, 165, 233, 0.22);
+  --nc-glow-right: rgba(56, 189, 248, 0.11);
+  --nc-glow-left: rgba(3, 105, 161, 0.12);
+  --nc-shadow: rgba(56, 189, 248, 0.44);
+  --nc-text-glow: rgba(56, 189, 248, 0.52);
+}
+
+[data-theme="rainbow"] {
+  --nc-bg: #07060a;
+  --nc-surface: #110f17;
+  --nc-surface-alt: #171422;
+  --nc-border: rgba(244, 114, 182, 0.45);
+  --nc-accent: #ec4899;
+  --nc-accent-hover: #f472b6;
+  --nc-accent-soft: #f9a8d4;
+  --nc-glow-top: rgba(236, 72, 153, 0.22);
+  --nc-glow-right: rgba(56, 189, 248, 0.16);
+  --nc-glow-left: rgba(250, 204, 21, 0.14);
+  --nc-shadow: rgba(236, 72, 153, 0.45);
+  --nc-text-glow: rgba(244, 114, 182, 0.55);
+}
+
+[data-theme="noomifroz"] {
+  --nc-bg: #06111c;
+  --nc-surface: #0b1c2c;
+  --nc-surface-alt: #10263a;
+  --nc-border: rgba(186, 230, 253, 0.42);
+  --nc-accent: #38bdf8;
+  --nc-accent-hover: #7dd3fc;
+  --nc-accent-soft: #e0f2fe;
+  --nc-glow-top: rgba(186, 230, 253, 0.26);
+  --nc-glow-right: rgba(125, 211, 252, 0.18);
+  --nc-glow-left: rgba(224, 242, 254, 0.14);
+  --nc-shadow: rgba(125, 211, 252, 0.5);
+  --nc-text-glow: rgba(186, 230, 253, 0.65);
+}
+
 @layer base {
   html {
-    background-color: #070709;
+    background-color: var(--nc-bg);
     color: #f4f4f5;
     font-family: var(--font-sans);
     color-scheme: dark;
@@ -16,12 +123,13 @@
 
   body {
     min-height: 100vh;
-    background-color: #070709;
+    background-color: var(--nc-bg);
     background-image:
-      radial-gradient(ellipse 65% 45% at 50% -10%, rgba(220, 38, 38, 0.18), transparent 70%),
-      radial-gradient(ellipse 40% 35% at 88% 12%, rgba(225, 29, 72, 0.08), transparent 65%),
-      radial-gradient(ellipse 45% 40% at 10% 35%, rgba(153, 27, 27, 0.09), transparent 70%);
+      radial-gradient(ellipse 68% 46% at 50% -10%, var(--nc-glow-top), transparent 70%),
+      radial-gradient(ellipse 42% 36% at 88% 12%, var(--nc-glow-right), transparent 65%),
+      radial-gradient(ellipse 46% 42% at 10% 35%, var(--nc-glow-left), transparent 70%);
     background-attachment: fixed;
+    transition: background-color 280ms ease;
   }
 
   button,
@@ -33,39 +141,279 @@
   }
 }
 
+/* Frost sheen for NoomiFroz🧊 */
+[data-theme="noomifroz"] body {
+  background-image:
+    radial-gradient(ellipse 75% 50% at 50% -8%, rgba(186, 230, 253, 0.34), transparent 68%),
+    radial-gradient(ellipse 45% 40% at 92% 18%, rgba(56, 189, 248, 0.22), transparent 62%),
+    radial-gradient(ellipse 50% 42% at 8% 40%, rgba(224, 242, 254, 0.18), transparent 68%),
+    linear-gradient(180deg, #0a1b2c 0%, #06121e 55%, #040c16 100%);
+}
+
+[data-theme="noomifroz"] .nc-card,
+[data-theme="noomifroz"] header {
+  backdrop-filter: blur(12px);
+  box-shadow:
+    inset 0 1px 0 rgba(224, 242, 254, 0.24),
+    0 8px 30px -16px rgba(125, 211, 252, 0.38);
+}
+
+/* Animated rainbow background & accents for Rainbow theme */
+@keyframes nc-rainbow-shift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes nc-rainbow-hue {
+  0% {
+    filter: hue-rotate(0deg);
+  }
+  100% {
+    filter: hue-rotate(360deg);
+  }
+}
+
+[data-theme="rainbow"] .nc-accent-bg {
+  background: linear-gradient(
+    90deg,
+    #ff3d5a,
+    #ff9e2c,
+    #ffe64d,
+    #22e58b,
+    #22c5ff,
+    #7c5cff,
+    #ff3d9e,
+    #ff3d5a
+  );
+  background-size: 280% 100%;
+  animation: nc-rainbow-shift 6s linear infinite;
+  color: #07060a;
+}
+
+[data-theme="rainbow"] .nc-rainbow-text {
+  background: linear-gradient(
+    90deg,
+    #ff5570,
+    #ffb347,
+    #fff066,
+    #34f59f,
+    #38d9ff,
+    #a78bfa,
+    #ff5bb5,
+    #ff5570
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: nc-rainbow-shift 5s linear infinite;
+}
+
+[data-theme="rainbow"] .nc-accent-line {
+  background: linear-gradient(
+    90deg,
+    #ff3d5a,
+    #ff9e2c,
+    #ffe64d,
+    #22e58b,
+    #22c5ff,
+    #7c5cff,
+    #ff3d9e
+  );
+  background-size: 220% 100%;
+  animation: nc-rainbow-shift 5s linear infinite;
+}
+
+/* Theme utility classes */
+.nc-accent-bg {
+  background-color: var(--nc-accent);
+  color: #ffffff;
+}
+
+.nc-accent-bg:hover {
+  background-color: var(--nc-accent-hover);
+}
+
+.nc-accent-text {
+  color: var(--nc-accent-soft);
+}
+
+.nc-accent-border {
+  border-color: var(--nc-border);
+}
+
+.nc-accent-line {
+  background-color: var(--nc-accent);
+  box-shadow: 0 0 10px var(--nc-shadow);
+}
+
+.nc-header-bg {
+  background-color: color-mix(in srgb, var(--nc-bg) 86%, transparent);
+  border-bottom-color: var(--nc-border);
+}
+
+.nc-card {
+  background-color: var(--nc-surface);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
 .glow-red-sm {
-  box-shadow: 0 0 24px -8px rgba(239, 68, 68, 0.45);
+  box-shadow: 0 0 24px -8px var(--nc-shadow);
 }
 
 .glow-red-md {
-  box-shadow: 0 0 40px -10px rgba(220, 38, 38, 0.42), inset 0 1px 0 rgba(255, 110, 110, 0.14);
+  box-shadow: 0 0 40px -10px var(--nc-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.09);
 }
 
 .glow-gold {
   box-shadow:
-    0 0 48px -10px rgba(245, 158, 11, 0.42),
-    0 0 18px -4px rgba(251, 191, 36, 0.25),
-    inset 0 1px 0 rgba(254, 240, 138, 0.22);
+    0 0 48px -10px rgba(245, 158, 11, 0.44),
+    0 0 18px -4px rgba(251, 191, 36, 0.26),
+    inset 0 1px 0 rgba(254, 240, 138, 0.24);
 }
 
 .glow-silver {
   box-shadow:
-    0 0 40px -12px rgba(203, 213, 225, 0.34),
-    inset 0 1px 0 rgba(241, 245, 249, 0.18);
+    0 0 40px -12px rgba(203, 213, 225, 0.36),
+    inset 0 1px 0 rgba(241, 245, 249, 0.2);
 }
 
 .glow-bronze {
   box-shadow:
-    0 0 38px -12px rgba(217, 119, 6, 0.34),
-    inset 0 1px 0 rgba(253, 186, 116, 0.16);
+    0 0 38px -12px rgba(217, 119, 6, 0.36),
+    inset 0 1px 0 rgba(253, 186, 116, 0.18);
 }
 
 .glow-text-red {
-  text-shadow: 0 0 28px rgba(239, 68, 68, 0.55);
+  text-shadow: 0 0 28px var(--nc-text-glow);
 }
 
 .glow-text-gold {
   text-shadow: 0 0 22px rgba(251, 191, 36, 0.45);
+}
+
+.rainbow-preview-bar {
+  background: linear-gradient(
+    90deg,
+    #ff3d5a,
+    #ff9e2c,
+    #ffe64d,
+    #22e58b,
+    #22c5ff,
+    #7c5cff,
+    #ff3d9e,
+    #ff3d5a
+  );
+  background-size: 240% 100%;
+  animation: nc-rainbow-shift 4.5s linear infinite;
+}
+
+/* Avatar Frames (Рамки по ролям и баллам) */
+.frame-default {
+  padding: 2px;
+  background: rgba(63, 63, 70, 0.65);
+}
+
+/* 1000+ баллов: бронзовая рамка */
+.frame-bronze {
+  padding: 2.5px;
+  background: linear-gradient(135deg, #f59e0b 0%, #92400e 50%, #fbbf24 100%);
+}
+
+/* 10000+ баллов: серебряная рамка */
+.frame-silver {
+  padding: 2.5px;
+  background: linear-gradient(135deg, #f8fafc 0%, #64748b 50%, #e2e8f0 100%);
+}
+
+/* 50000+ баллов: золотая рамка */
+.frame-gold {
+  padding: 3px;
+  background: linear-gradient(135deg, #fef08a 0%, #ca8a04 45%, #fbbf24 100%);
+  box-shadow: 0 0 12px -3px rgba(251, 191, 36, 0.35);
+}
+
+/* 100000+ баллов: голубая рамка, которая светится */
+.frame-diamond {
+  padding: 3px;
+  background: linear-gradient(135deg, #e0f2fe 0%, #0ea5e9 45%, #38bdf8 100%);
+  box-shadow:
+    0 0 18px 1px rgba(56, 189, 248, 0.72),
+    0 0 6px rgba(186, 230, 253, 0.65);
+}
+
+/* Младший админ: красная рамка (без свечения) */
+.frame-junior {
+  padding: 2.5px;
+  background: #dc2626;
+}
+
+/* Обычный админ: красная рамка, которая светится */
+.frame-admin {
+  padding: 3px;
+  background: linear-gradient(135deg, #ff5252 0%, #dc2626 50%, #ef4444 100%);
+  box-shadow:
+    0 0 18px 1px rgba(239, 68, 68, 0.78),
+    0 0 6px rgba(252, 165, 165, 0.55);
+}
+
+/* Главный админ (владелец): радужная рамка */
+.frame-owner {
+  padding: 3px;
+  background: linear-gradient(
+    90deg,
+    #ff3d5a,
+    #ff9e2c,
+    #ffe64d,
+    #22e58b,
+    #22c5ff,
+    #7c5cff,
+    #ff3d9e,
+    #ff3d5a
+  );
+  background-size: 300% 300%;
+  animation: nc-rainbow-shift 3.2s linear infinite;
+  box-shadow:
+    0 0 20px 1px rgba(236, 72, 153, 0.55),
+    0 0 12px -1px rgba(56, 189, 248, 0.45);
+}
+
+/* Snowflakes falling overlay for NoomiFroz🧊 */
+@keyframes nc-snowfall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.9;
+  }
+  90% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(var(--drift, 30px), 108vh, 0) rotate(360deg);
+    opacity: 0;
+  }
+}
+
+.nc-snowflake {
+  position: fixed;
+  top: -16px;
+  pointer-events: none;
+  z-index: 45;
+  color: #e0f2fe;
+  text-shadow: 0 0 8px rgba(125, 211, 252, 0.85);
+  animation-name: nc-snowfall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
 }
 
 .tabular-nums {
@@ -78,23 +426,26 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+  .nc-snowflake {
+    display: none !important;
+  }
 }
 
-/* Custom sleek dark crimson scrollbar */
+/* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0a0a0d;
+  background: var(--nc-bg);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #2e1518;
+  background: color-mix(in srgb, var(--nc-accent) 32%, #18181b);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #7f1d1d;
+  background: var(--nc-accent);
 }
