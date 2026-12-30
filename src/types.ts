@@ -1,8 +1,10 @@
 import { Timestamp } from 'firebase/firestore';
+import defaultAvatarImg from './assets/images/default_avatar_crest_1798657252132.jpg';
+import heroBgImg from './assets/images/noomiclone_hero_bg_1798657252119.jpg';
 
 export const OWNER_ADMIN_EMAIL = 'xcodewill75@gmail.com';
-export const DEFAULT_AVATAR_URL = '/src/assets/images/default_avatar_crest_1798657252132.jpg';
-export const HERO_BG_URL = '/src/assets/images/noomiclone_hero_bg_1798657252119.jpg';
+export const DEFAULT_AVATAR_URL = defaultAvatarImg;
+export const HERO_BG_URL = heroBgImg;
 
 // Limits synced verbatim with firebase-blueprint.json & firestore.rules
 export const LIMITS = {
